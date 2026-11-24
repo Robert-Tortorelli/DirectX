@@ -7,15 +7,13 @@
 // Authorship:
 // Robert John Tortorelli
 
-// Header Files.
+// Includes.
 // objRenderer Header File.
 #include "objRenderer.h"
 // File System Functions.
 #include <filesystem>										// File system operations; i.e., manipulate and retrieve information about paths, directories, and files.
-// File Stream Functions.
-#include <fstream>											// File stream operations; i.e., input/output on file based streams.
 // Unordered Map Functions.
-#include <unordered_map>									// Unordered map operations; i.e., unordered_map container, which is a hash table-based associative container.
+#include <unordered_map>									// Unordered map container class. The unordered_map class is a hash table-based associative container that stores key-value pairs with unique keys.
 
 // Using Declarations and Directives.
 // Using declarations such as using std::string;   bring one identifier	 in the named namespace into scope.
@@ -23,25 +21,12 @@
 // Using declarations are preferred to using directives.
 // Using declarations and directives must appear after their respective header file includes.
 // Consider grouping using statements into a namespace if they're used across multiple files.
-using std::fill;
-using std::ifstream;
-using std::ofstream;
-using std::ios;
-using std::stof;
-using std::string;
-using std::vector;
-using std::istringstream;
-using std::unordered_map;
-
-//***
-// External Variable Definitions.
-//***
-
-// Define external variables in one and only one source file (this one) and initialize them as needed.
-// See the associated header file for declarations and descriptions of these external variables.
-vector<OBJECT> OurObjects;
-
-// End: External Variable Definitions.
+using std::string;											// String class. The string class is a sequence container that encapsulates dynamic size strings.
+using std::istringstream;									// Input string stream class. The istringstream class is used to read information from strings.
+using std::vector;											// Vector container class. The vector class is a sequence container that encapsulates dynamic size arrays.
+using std::unordered_map;									// Unordered map container class. The unordered_map class is a hash table-based associative container that stores key-value pairs with unique keys.
+using std::ifstream;										// Input file stream class. The ifstream class is used to read information from files.
+using std::ios;												// File access mode flags. The ios class defines the file access mode flags used to specify how a file is opened.
 
 //***
 // Other Declarations.
@@ -71,6 +56,33 @@ WideIndexKey packWideIndexKey(int fv, int fvt, int fvn);
 static std::size_t hashWideIndexKey(const WideIndexKey& k);
 static bool wideIndexKeysEqual(const WideIndexKey& a, const WideIndexKey& b);
 
+// *TEST* Complete the following by adding the requirements for the mtllib and usemtl statements.
+// *TEST* Note this program supports multiple Wavefront .obj files.
+// Wavefront .obj file format requirements:
+// - Supported and required statements are:
+//   Vertex attribute statements: geometric vertex statements (v x y z), vertex texture coordinate statements (vt u v), and vertex normal vector statements (vn x y z).
+//
+//   Face element statements: f v1/vt1/vn1 v2/vt2/vn2 v3/vt3/vn3
+//   These specify three triplets, one triplet (e.g., v1/vt1/vn1) for each of the three vertices of a triangle, where v1, v2, v3 are geometric vertex indices, vt1, vt2, vt3 are vertex texture coordinate indices, and vn1, vn2, vn3 are vertex normal vector indices.
+//   These indices are positive numbers referring to vertex attribute statements by the order in which the vertex attribute statements appear in the Wavefront .obj file.
+//
+// - Vertex attribute statements are listed first, and will therefore be parsed before any face element statements.
+//   The order of the face element statements determines the order in which the triangles must be drawn. This order is important when dealing with overlapping triangles, as the later triangles will be drawn on top of the earlier ones. Face element statements are parsed in this order.
+//   All other statements are ignored.
+//
+// - Multiple objects are not supported by the objParser function within a single Wavefront .obj file.
+//   This is because the objParser function as written requires that no vertex attributes follow face elements, and this happens when one object is defined after another.
+//
+// - No spaces are permitted before or after a slash ('/').
+//
+// - Statements can start in any column.
+//
+// - Statements can be logically joined with the line continuation character ( \ ) at the end of a line. (This is *not* supported by this program)
+
+// *TEST* Complete the following.
+// *TEST* Note one Wavefront .obj file can reference zero or multiple Material Template Library .mtl files.
+// Material Template Library .mtl file format requirements:
+
 //***
 // Function Definitions.
 //***
@@ -81,7 +93,7 @@ static bool wideIndexKeysEqual(const WideIndexKey& a, const WideIndexKey& b);
 int objFileFinder(void)
 {
 	// Iterate over all files in the current directory.
-	std::filesystem::path exePath = std::filesystem::current_path(); // Get the path to the current executable and store it in variable exePath.
+	std::filesystem::path exePath = std::filesystem::current_path();	// Get the path to the current executable and store it in variable exePath.
 	// The following for statement is a range-based for loop that iterates over each file and directory in the directory specified by exePath.
 	//   Type "auto" deduces the type of variable "entry" to be filesystem::directory_entry& (a const reference to a directory entry object) because filesystem::directory_iterator yields elements of type filesystem::directory_entry.
 	//   .is_regular_file(), .path().extension(), and .path().filename().string() are member functions of the filesystem::directory_entry object.
@@ -93,39 +105,27 @@ int objFileFinder(void)
 
 			// Attempt to parse one 3D object's descriptive information from the candidate Wavefront .obj file and use it to define the variables needed to render the 3D object.
 			//   Call the objParser function and test whether its return value is zero, indicating success.
-			if (int objParserRC = objParser(entry.path().filename().string()); objParserRC == 0)
-			{
-				// The objParser function successfully parsed one Wavefront .obj file.
-				// Examine the next file in the current directory.
-			}
-			else
+			if (int objParserRC = objParser(entry.path().filename().string()); objParserRC != 0)
 			{
 				// The objParser function unsuccessfully parsed one Wavefront .obj file.
 				// Terminate the objFileFinder function and return to the calling function with a return value indicating an error.
 				return objParserRC;
 			}
+
+			// The objParser function successfully parsed one Wavefront .obj file. Examine the next file in the current directory.
 		}
 	}
-	// End of the for loop. None (error), one (success) or more (success) Wavefront .obj files have been found and parsed successfully.
 
-	// Test whether at least one Wavefront .obj file was found.
-	if (!OurObjects.empty())
+	// Either at least one Wavefront .obj file was successfully parsed or no Wavefront .obj files were found in the current directory.
+	if (OurObjects.empty())									// Test whether no Wavefront .obj file was successfully parsed.
 	{
-		// At least one Wavefront .obj file was found.
-
-		// For the current just-parsed Wavefront .obj file(s), reduce the capacity of the dynamic array variables to fit their current size, freeing any unused memory.
-		OurObjects.shrink_to_fit();
-
-		// Terminate the objFileFinder function and return to the calling function with a return value indicating success.
-		return 0;
-	}
-	else
-	{
-		// No Wavefront .obj file was found.
+		// Error: No Wavefront .obj file was successfully parsed.
 		// Terminate the objFileFinder function and return to the calling function with a return value indicating an error.
-		return 3;
+		return 1;
 	}
 
+	// At least one Wavefront .obj file was successfully parsed.
+	return 0;												// Terminate the objFileFinder function and return to the calling function with a return value indicating success.
 	// End: objFileFinder function
 }
 
@@ -134,23 +134,50 @@ int objFileFinder(void)
 //   It is called by the objFileFinder function, and runs one time for each Wavefront .obj file found by the objFileFinder function.
 static int objParser(const string& filename)
 {
-	// Declare index variables.
-	int OurSubMeshesi = 0;									// The index variable OurSubMeshesi of array variable OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi]. *TEST* (Not incremented in this program, so not -1; but will be incremented when parsing multiple submeshes is supported in a single Wavefront .obj file)
-	int OurVerticesi = -1;									// The index variable OurVerticesi of array variable  OurObjects[OurObjectsi].OurVertices[OurVerticesi].
-	int OurIndicesi = -1;									// The index variable OurIndicesi of array variable   OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].OurIndices[OurIndicesi].
+	// Declare index variables of array variable OurObjects.
+	//  *TEST* Processing will change when parsing multiple submeshes is supported in a single Wavefront .obj file.
+	//  *TEST* OurSubMeshesi must be initialized to 0 if there is only one submesh in the Wavefront .obj file (0 or 1 use material statements), and incremented for each new submesh in the Wavefront .obj file.
+	int OurSubMeshesi = 0;									// The index variable OurSubMeshesi	of array variable OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].
+	int OurVerticesi = -1;									// The index variable OurVerticesi	of array variable OurObjects[OurObjectsi].OurVertices[OurVerticesi].
+	int OurIndicesi = -1;									// The index variable OurIndicesi	of array variable OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].OurIndices[OurIndicesi].
 
-	// Declare variables used to parse the Wavefront .obj file.
-	// Intermediate arrays to temporarily store all of the vertex attributes found in the Wavefront .obj file, in preparation for using these vertex attributes to populate array variable OurVertices:
-	//   Each intermediate array is a one-dimensional array of structures, where each array element (each structure) contains vertex attributes of a given type, v, vt, or vn, for one vertex.
-	//   v  is the intermediate array of structures for geometric vertices,			where each structure contains three floating-point values (x, y, z).
-	//   vt is the intermediate array of structures for vertex texture coordinates, where each structure contains two   floating-point values (x, y; usually named U, V in computer graphics).
-	//   vn is the intermediate array of structures for vertex normal vectors,		where each structure contains three floating-point values (x, y, z).
-	//   Each intermediate array is indexed by a variable, vi, vni, or vti, initialized to -1, that is incremented by 1 each time a new vertex attribute is stored in the intermediate array.
-	vector<DirectX::XMFLOAT3> v;  int vi = -1;				// Geometric vertices		  dynamically allocated intermediate array, and index (v[vi]).
-	vector<DirectX::XMFLOAT2> vt; int vti = -1;				// Vertex texture coordinates dynamically allocated intermediate array, and index (vt[vti]).
-	vector<DirectX::XMFLOAT3> vn; int vni = -1;				// Vertex normal vectors	  dynamically allocated intermediate array, and index (vn[vni]).
-
-	// Declare the face element vertex attribute indices, and the slash character, of the current face element triplet.
+	// Declare variables used to parse the Wavefront .obj files and Material Template Library .mtl files.
+	//
+	// Variable to keep track of which types of statement have been found while parsing the Wavefront .obj file.
+	int objFileStatementsFound = 0;							// Bitmask (hex 0x0000) to indicate when certain Wavefront .obj file statements have been found.
+	bool faceElementExpected = false;						// Flag that, when true, indicates at least one face element statement is expected to follow a previously found use material statement. Use material statements, without at least one following face element statement, are unused and therefore unexpected.
+	//
+	// Intermediate array variable to temporarily store all of the material library statements' material template library filenames found in the Wavefront .obj file.
+	//   Each element of array variable mtllib contains a material template library filename.
+	//   The array is indexed by variable mtllibi, initialized to -1.
+	vector<string> mtllib; int mtllibi = -1;
+	//
+	// Intermediate array variable to temporarily store all of the usemtl material description names found in the Wavefront .obj file.
+	//   Each element of array variable usemtl contains a material description name and is associated with a submesh.
+	//   The array is indexed by variable OurSubMeshesi.
+	vector<string> usemtl;
+	//
+	// Intermediate array variable to temporarily store all of the newmtl material descriptions found in all Material Template Library .mtl files.
+	//   Each element of array variable materialDesc contains a material description name and associated map_Kd texture image filename.
+	//   The array is indexed by variable materialDesci, initialized to -1.
+	//vector<string> newmtl; int newmtli = -1;
+	struct NEWMTL {											// Structure NEWMTL: contains a material description name and associated map_Kd texture image filename.
+		string newmtl;										// Material description name.
+		string map_Kd;										// Texture image filename.
+	};
+	vector<NEWMTL> materialDesc; int materialDesci = -1;	// The dynamic array of NEWMTL structures, with each array element containing the set of attributes of one named material description.
+	//
+	// Intermediate array variables to temporarily store all of the vertex attributes found in the Wavefront .obj file, in preparation for using these vertex attributes to populate array variable OurVertices:
+	//   Each array variable is a one-dimensional array of structures, where each array element (each structure) contains vertex attributes of a given type, v, vt, or vn, for one vertex.
+	//   v  is the array variable of structures for geometric vertices,			where each structure contains three floating-point values (x, y, z).
+	//   vt is the array variable of structures for vertex texture coordinates, where each structure contains two   floating-point values (x, y; usually named U, V in computer graphics).
+	//   vn is the array variable of structures for vertex normal vectors,		where each structure contains three floating-point values (x, y, z).
+	//   Each array variable is indexed by a variable, vi, vni, or vti, initialized to -1, that is incremented by 1 each time a new vertex attribute is stored in the array variable.
+	vector<DirectX::XMFLOAT3> v;  int vi = -1;				// Geometric vertices		  dynamically allocated array variable, and index (v[vi]).
+	vector<DirectX::XMFLOAT2> vt; int vti = -1;				// Vertex texture coordinates dynamically allocated array variable, and index (vt[vti]).
+	vector<DirectX::XMFLOAT3> vn; int vni = -1;				// Vertex normal vectors	  dynamically allocated array variable, and index (vn[vni]).
+	//
+	// Declare the face element vertex attribute indices, and the slash character, of the current face element triplet (e.g., triplet v1/vt1/vn1) in the face element statement (f v1/vt1/vn1 v2/vt2/vn2 v3/vt3/vn3).
 	int fv;													// Geometric vertex index (v1, or v2, or v3).
 	int fvt;												// Vertex texture coordinate index (vt1, or vt2, or vt3).
 	int fvn;												// Vertex normal vector index (vn1, or vn2, or vn3).
@@ -172,46 +199,23 @@ static int objParser(const string& filename)
 		hashWideIndexKey,									// Key hash function.
 		wideIndexKeysEqual);								// key-equality function.
 
-	ifstream obj;											// Declare the input file stream object representing the Wavefront .obj file.
 	string stringtext;										// Holds one statement of the input file stream object representing the Wavefront .obj file.
 
-	// Wavefront .obj file format requirements:
-	// - Supported and required statements are:
-	//   Vertex attribute statements: geometric vertex statements (v x y z), vertex texture coordinate statements (vt u v), and vertex normal vector statements (vn x y z).
-	//
-	//   Face element statements: f v1/vt1/vn1 v2/vt2/vn2 v3/vt3/vn3
-	//   These specify three triplets, one triplet (e.g., v1/vt1/vn1) for each of the three vertices of a triangle, where v1, v2, v3 are geometric vertex indices, vt1, vt2, vt3 are vertex texture coordinate indices, and vn1, vn2, vn3 are vertex normal vector indices.
-	//   These indices are positive numbers referring to vertex attribute statements by the order in which the vertex attribute statements appear in the Wavefront .obj file.
-	//
-	// - Vertex attribute statements are listed first, and will therefore be parsed before any face element statements.
-	//   The order of the face element statements determines the order in which the triangles must be drawn. This order is important when dealing with overlapping triangles, as the later triangles will be drawn on top of the earlier ones. Face element statements are parsed in this order.
-	//   All other statements are ignored.
-	//
-	// - Multiple objects are not supported by the objParser function within a single Wavefront .obj file.
-	//   This is because the objParser function as written requires that no vertex attributes follow face elements, and this happens when one object is defined after another.
-	//
-	// - No spaces are permitted before or after a slash ('/').
-	//
-	// - Statements can start in any column.
-	//
-	// - Statements can be logically joined with the line continuation character ( \ ) at the end of a line. (This is *not* supported by this program)
-	//
-	// Open the Wavefront .obj file for input.
-	obj.open(filename, ios::in);
+	// Define and open the input file stream object representing the Wavefront .obj file specified by variable filename (ios::in opens for input). The ifstream constructor opens the file; no separate obj.open() call is needed.
+	ifstream obj(filename, ios::in);
 	// Check whether the Wavefront .obj file opened successfully. (!obj), (!obj.is_open()), and (obj.fail()) all indicate an error opening the file.
 	if (!obj)												// If not (!) successful (obj) then:
 	{
-		// Cannot open the Wavefront .obj file.
-
+		// Error: Cannot open the Wavefront .obj file.
 		// Terminate the objParser function and return to the calling function with a return value indicating an error.
-		return 1;
+		return 2;
 	}
 	// The Wavefront .obj file opened successfully.
 
 	// Prepare for the new object in the Wavefront .obj file.
 	OurObjects.emplace_back();								// Add a new element to the dynamic array variable OurObjects.
 	++OurObjectsi;											// Increment for each Wavefront .obj file.
-	// Prepare for the first submesh in the Wavefront .obj file. *TEST* Processing will change when parsing multiple submeshes is supported in a single Wavefront .obj file.
+	// Prepare for the first submesh in the Wavefront .obj file. *TEST* Processing will change when parsing multiple submeshes is supported in a single Wavefront .obj file, e.g., increment OurSubMeshesi for each new submesh in the Wavefront .obj file (see "usemtl.emplace_back();" where OurSubMeshesi is currently incremented).
 	OurObjects[OurObjectsi].OurSubMeshes.emplace_back();	// Add a new element to the dynamic array variable OurSubMeshes.
 
 	// Parse the Wavefront .obj file.
@@ -220,69 +224,129 @@ static int objParser(const string& filename)
 		// Declare variables used to parse the current statement of the Wavefront .obj file.
 		// Declaring variables inside the while loop ensures they are reset at the start of each iteration, which is necessary when reading a new line from the file.
 		istringstream lineStream(stringtext);				// Input stream object lineStream of class istringstream supports parsing the current statement of the Wavefront .obj file using the >> operator, which extracts formatted data from the object lineStream.
-		string type;										// Variable type contains the Wavefront .obj file statement type: #, v, vt, vn, f, usemtl.
+		string type;										// Variable "type" contains the Wavefront .obj file statement type: #, v, vt, vn, f, usemtl, mtllib.
 
 		lineStream >> type;									// The >> operator extracts the next value from the lineStream input stream object and stores it in the variable type. Here, the next value is the first word of the statement, which indicates the type of the statement.
 
-		if (type == "v")
+		// *HERE*
+		if (type == "mtllib")
 		{
-			// The statement read is a geometric vertex statement. Parse and store it in dynamically allocated intermediate array variable v.
+			// The statement read is a material library statement. Parse and store it in array variable mtllib.
+			objFileStatementsFound |= 0x1000; 				// Set a flag to indicate a material library statement has been found.
+
+			// Check for a malformed Wavefront .obj file: A material library statement must appear before all use material statements.
+			if (objFileStatementsFound & 0x0100)			// If any use material statement was found before this material library statement the Wavefront .obj file is malformed.
+			{
+				fileLog << "Error: Malformed Wavefront .obj file: A material library statement appears after a use material statement."
+					<< '\n';
+				// Terminate the objParser function and return to the calling function with a return value indicating an error.
+				return 3;
+			}
+
+			// Parse and store material template library filenames.
+			// The material library statement may contain multiple material template library filenames, separated by spaces.
+			string mtlFilename;								// Variable mtlFilename contains the next material template library filename specified in the material library statement.
+			while (lineStream >> mtlFilename)				// The >> operator extracts the next value from the lineStream input stream object and stores it in the variable mtlFilename, ending the loop when there are no more values to extract.
+			{
+				mtllib.emplace_back(mtlFilename);			// Add a new element to dynamic array variable mtllib and store the next material template library filename in it.
+				mtllibi++;									// Increment the material library index.
+			}
+		} else if (type == "usemtl")
+		{
+			// The statement read is a use material statement. Parse and store it in array variable usemtl.
+			objFileStatementsFound |= 0x0100;				// Set a flag to indicate a use material statement has been found.
+			faceElementExpected = true;						// Set a flag indicating at least one face element statement is expected to follow the current use material statement.
+
+			// Check for a malformed Wavefront .obj file: A use material statement must appear after all material library statements and there must be at least one material library statement.
+			if (!(objFileStatementsFound & 0x1000))			// If no material library statement was found before this use material statement the Wavefront .obj file is malformed.
+			{
+				fileLog << "Error: Malformed Wavefront .obj file: A use material statement appears before any material library statement."
+					<< '\n';
+				// Terminate the objParser function and return to the calling function with a return value indicating an error.
+				return 4;
+			}
+
+			//  *TEST* OurSubMeshesi must be initialized to  0 if this program is not yet processing use material statements or, 
+			//  *TEST* OurSubMeshesi must be initialized to  0 If this program is         processing use material statements but there none, or 
+			//  *TEST* OurSubMeshesi must be initialized to -1 If this program is         processing use material statements and there are at least one.
+			// Parse and store material description names.
+			//   Start a new submesh.
+			usemtl.emplace_back();							// Add a new element to dynamic array variable usemtl.
+			OurSubMeshesi++;								// Increment the submesh index.
+			lineStream >> usemtl[OurSubMeshesi];			// The >> operator extracts the next value from the lineStream input stream object and stores it in the array variable usemtl[OurSubMeshesi].
+
+			// All material library statements in the Wavefront .obj file have been parsed and stored.
+			// Parse and store newmtl material descriptions found in all Material Template Library .mtl files.
+			materialDesc.emplace_back();					// Add a new element to dynamic array variable materialDesc.
+			materialDesci++;								// Increment the material description index.
+			// *HERE* Populate materialDesc with the newmtl material description names and associated map_Kd texture image filenames in all Material Template Library .mtl files specified in the Wavefront .obj file's material library statements.
+			// *TEST* materialDesc is a placeholder that will likely be replaced by an unordered_map.
+		} else if (type == "v")
+		{
+			// The statement read is a geometric vertex statement. Parse and store it in array variable v.
+			v.emplace_back();								// Add a new element to dynamic array variable v.
 			vi++;											// Increment the geometric vertex index.
-			v.emplace_back();								// Add a new element to array variable v.
-			lineStream >> v[vi].x >> v[vi].y >> v[vi].z;	// The >> operator extracts the next three values from the lineStream input stream object and stores them in the intermediate array variables v[vi].x, then v[vi].y, then v[vi].z.
+			lineStream >> v[vi].x >> v[vi].y >> v[vi].z;	// The >> operator extracts the next three values from the lineStream input stream object and stores them in the array variables v[vi].x, then v[vi].y, then v[vi].z.
 		} else if (type == "vt")
 		{
-			// The statement read is a vertex texture coordinate statement. Parse and store it in dynamically allocated intermediate array variable vt.
+			// The statement read is a vertex texture coordinate statement. Parse and store it in array variable vt.
+			vt.emplace_back();								// Add a new element to dynamic array variable vt.
 			vti++;											// Increment the vertex texture coordinate index.
-			vt.emplace_back();								// Add a new element to array variable vt.
-			lineStream >> vt[vti].x >> vt[vti].y;			// The >> operator extracts the next two values from the lineStream input stream object and stores them in the intermediate array variables vt[vti].x, then vt[vti].y.
+			lineStream >> vt[vti].x >> vt[vti].y;			// The >> operator extracts the next two values from the lineStream input stream object and stores them in the array variables vt[vti].x, then vt[vti].y.
 		} else if (type == "vn")
 		{
-			// The statement read is a vertex normal vector statement. Parse and store it in dynamically allocated intermediate array variable vn.
+			// The statement read is a vertex normal vector statement. Parse and store it in array variable vn.
+			vn.emplace_back();								// Add a new element to dynamic array variable vn.
 			vni++;											// Increment the vertex normal vector index.
-			vn.emplace_back();								// Add a new element to array variable vn.
-			lineStream >> vn[vni].x >> vn[vni].y >> vn[vni].z;	// The >> operator extracts the next three values from the lineStream input stream object and stores them in the intermediate array variables vn[vni].x, then vn[vni].y, then vn[vni].z.
+			lineStream >> vn[vni].x >> vn[vni].y >> vn[vni].z;	// The >> operator extracts the next three values from the lineStream input stream object and stores them in the array variables vn[vni].x, then vn[vni].y, then vn[vni].z.
 		} else if (type == "f")
 		{
-			// The statement read is a face element statement, therefore all vertex attribute statements and all material statements in the Wavefront .obj file have been parsed and stored.
-			// Begin populating the array variable OurObjects.
+			// The statement read is a face element statement, therefore all vertex attribute statements and all material statements in the Wavefront .obj file have been parsed and stored. Begin populating the array variable OurObjects.
 			//   The current face element statement will be parsed to assemble a triangle's three vertex attribute sets, which are used to populate three elements of array variable OurVertices, while also populating three elements of array variable OurIndices with the indices of array variable OurVertices corresponding to the three vertex attribute sets.
-			//   *TEST* Material statements have been parsed and stored, and will be used to assign a texture image filename to the current submesh.
-			//
+			//   *TEST* Use material statements have been parsed and stored, and will be used to assign a texture image filename to the current submesh.
+
+			if (faceElementExpected)						// If at least one face element statement was expected to follow a previously found use material statement, then:
+			{
+				// At least one face element statement was expected to follow a previously found use material statement. The current face element statement satisfies that expectation. Therefore, clear this flag.
+				// When the current Wavefront .obj file has been fully parsed, 
+				//   This flag will be false if all          use material statements are    followed by at least one face element statement. This is the expected   case, and indicates that all          use material statements are used.
+				//   This flag will be true  if at least one use material statement  is not followed by at least one face element statement. This is the unexpected case, and indicates that at least one use material statement is unused. This is not an error, but it results in logging a warning to the fileLog file.
+				faceElementExpected = false;				// Clear the flag indicating at least one face element statement is expected to follow a previously found use material statement.
+			}
+
 			// This program requires that all three types of vertex attribute statements be specified in the Wavefront .obj file.
-			// Check if any of the intermediate arrays v, vt, or vn is empty, i.e., if geometric vertex statements, vertex texture coordinate statements, or vertex normal vector statements are not specified in the Wavefront .obj file.
+			// Check if any of the array variables v, vt, or vn is empty, i.e., if geometric vertex statements, vertex texture coordinate statements, or vertex normal vector statements are not specified in the Wavefront .obj file.
 			// This can occur when the Wavefront .obj file is valid but only contains geometric vertex statements and face element statements, but not vertex texture coordinate statements and vertex normal vector statements.
 			if (vi == -1 || vti == -1 || vni == -1)			// If vi or vti or vni is -1, then the Wavefront .obj file does not contain the required vertex attribute statements.
 			{
-				// Cannot process the Wavefront .obj file.
-
+				// Malformed Wavefront .obj file: Required vertex attributes are missing.
 				// Terminate the objParser function and return to the calling function with a return value indicating an error.
-				return 2;
+				return 5;
 			}
 			// The Wavefront .obj file does contain the required vertex attribute statements.
 
 			// Assemble the three vertex attribute sets for each triangle specified by the current face element statement, and store them in three elements of array variable OurVertices, while also populating three elements of array variable OurIndices with the indices of array variable OurVertices corresponding to the three face element triplets in the current face element statement.
-			// This is accomplished by the following steps, which are performed for each face element statement. These steps include, as described, adjusting the vertex attributes from the Wavefront .obj file format to the DirectX format, adjusting the face element vertex attribute indices from the Wavefront .obj file format to the C++ array standard, and adjusting the drawing order of triangle vertices from counter-clockwise (Wavefront .obj file format) to clockwise (DirectX format).
+			// This is accomplished by the following steps, which are performed for each face element statement. These steps include, as described, adjusting the vertex attributes from the Wavefront .obj file format to the DirectX format, adjusting the face element vertex attribute indices from the Wavefront .obj file format to the C++ standard, and adjusting the drawing order of triangle vertices from counter-clockwise (Wavefront .obj file format) to clockwise (DirectX format).
 
 			// Parse each of the three triplets (e.g., triplet v1/vt1/vn1) in the face element statement (f v1/vt1/vn1 v2/vt2/vn2 v3/vt3/vn3).
 			//   Each of the three triplets (e.g., triplet v1/vt1/vn1) in the face element statement consists of three positive numbers referring to three vertex attribute statements specifying one triangle vertex, which together comprise one vertex attribute set.
 			//   This vertex attribute set, if unique (new; not previously seen), is stored in the next sequential element of array variable OurVertices.
-			//   This results in copying unique sets of vertex attributes, from the intermediate array variables v, vt, and vn to array variable OurVertices, in the order that the face element triplets are first encountered across face element statements in the Wavefront .obj file, after adjusting each vertex attribute from the Wavefront .obj file format to the DirectX format.
+			//   This results in copying unique sets of vertex attributes, from the array variables v, vt, and vn to array variable OurVertices, in the order that the face element triplets are first encountered across face element statements in the Wavefront .obj file, after adjusting each vertex attribute from the Wavefront .obj file format to the DirectX format.
 			//
 			// Explanation:
-			// Vertex attributes have been stored in the intermediate arrays v, vt, and vn in the same order in which they appear in the Wavefront .obj file.
+			// Vertex attributes have been stored in the array variables v, vt, and vn in the same order in which they appear in the Wavefront .obj file.
 			// Therefore, the first geometric vertex attribute (v) in the Wavefront .obj file is stored in v[0].
 			// Each triplet in a face element statement (f v1/vt1/vn1 v2/vt2/vn2 v3/vt3/vn3), for example 3/2/2 in f 3/2/2 8/4/2 4/5/2, refers to one vertex attribute set for one vertex of a triangle, and consists of three positive numbers referring to the order of vertex attribute statements in the Wavefront .obj file:
 			// - The first	number	(e.g., 3) is the geometric vertex index				(v1,  or v2,  or v3)	that refers to the order of geometric vertex statements				in the Wavefront .obj file. For example, 3 refers to the third 	geometric vertex statement			in the Wavefront .obj file, which is stored in v[2]		because of the decrementing by 1 described below.
 			// - The second number	(e.g., 2) is the vertex texture coordinate index	(vt1, or vt2, or vt3)	that refers to the order of vertex texture coordinate statements	in the Wavefront .obj file. For example, 2 refers to the second vertex texture coordinate statement	in the Wavefront .obj file, which is stored in vt[1]	because of the decrementing by 1 described below.
 			// - The third	number	(e.g., 2) is the vertex normal vector index			(vn1, or vn2, or vn3)	that refers to the order of vertex normal vector statements			in the Wavefront .obj file. For example, 2 refers to the second vertex normal vector statement		in the Wavefront .obj file, which is stored in vn[1]	because of the decrementing by 1 described below.
-			// Each triplet in a face element statement (f v1/vt1/vn1 v2/vt2/vn2 v3/vt3/vn3), for example 3/2/2 in f 3/2/2 8/4/2 4/5/2, is parsed into the index variables fv (= 3), fvt (= 2), and fvn (= 2) and then immediately decremented by 1, making 0 the first index as is standard for C++ arrays.
-			// fv, fvt, and fvn are the face element vertex attribute indices used to access the intermediate arrays v[fv], vt[fvt], and vn[fvn].
+			// Each triplet in a face element statement (f v1/vt1/vn1 v2/vt2/vn2 v3/vt3/vn3), for example 3/2/2 in f 3/2/2 8/4/2 4/5/2, is parsed into the index variables fv (= 3), fvt (= 2), and fvn (= 2) and then immediately decremented by 1, making 0 the first index as is standard for C++.
+			// fv, fvt, and fvn are the face element vertex attribute indices used to access the array variables v[fv], vt[fvt], and vn[fvn].
 			//
 			// As a result, v[fv], vt[fvt], and vn[fvn] store the corresponding vertex attributes referenced by the current face triplet:
 			// Specifically, the (fv + 1)-th v statement, the (fvt + 1)-th vt statement, and the (fvn + 1)-th vn statement in the Wavefront .obj file.
 
-			// Add three new elements to the dynamic array variable OurIndices, which will be populated with the indices of array variable OurVertices corresponding to the three face element triplets in the current face element statement.
+			// Add three new elements to array variable OurIndices, which will be populated with the indices of array variable OurVertices corresponding to the three face element triplets in the current face element statement.
 			OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].OurIndices.resize(OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].OurIndices.size() + 3);	// Resize the dynamic array variable OurIndices to add three new elements to it. This is the only OurIndices.resize() statement, executed once for each face element triplet in all face element statements.
 			OurIndicesi += 3;																																	// Update the index variable OurIndicesi of array variable OurIndices[OurIndicesi].
 
@@ -291,8 +355,8 @@ static int objParser(const string& filename)
 				// Parse the current triplet (v/vt/vn) in the face element statement, storing the face element vertex attribute indices.
 				lineStream >> fv >> slash >> fvt >> slash >> fvn;																								// The >> operator extracts the next three values, delimited by the slash character ('/'), from the lineStream input stream object and stores them in the variables fv, then fvt, then fvn.
 
-				// Decrement the face element vertex attribute indices by 1 to adjust them from the Wavefront .obj file format to the C++ array standard, which uses 0 as the first index.
-				// The face element vertex attribute indices are decremented by 1 because in C++ index variables vi, vti, and vni of the vertex attribute intermediate array variables v[vi], vt[vti], and vn[vni] index from 0, while the Wavefront .obj file format indices index from 1.
+				// Decrement the face element vertex attribute indices by 1 to adjust them from the Wavefront .obj file format to the C++ standard, which uses 0 as the first index.
+				// The face element vertex attribute indices are decremented by 1 because in C++ index variables vi, vti, and vni of the vertex attribute array variables v[vi], vt[vti], and vn[vni] index from 0, while the Wavefront .obj file format indices index from 1.
 				fv--; fvt--; fvn--;
 
 				// The candidate vertex attribute set is comprised of v[fv], vt[fvt], and vn[fvn].
@@ -341,7 +405,7 @@ static int objParser(const string& filename)
 				{
 					// The candidate vertex attribute set is unique, so a new vertex attribute set is assembled and stored in array variable OurVertices.
 					//
-					// Create a new element of dynamic array variable OurVertices, and assign the candidate vertex attribute set to it.
+					// Add a new element of array variable OurVertices, and assign the candidate vertex attribute set to it.
 					OurObjects[OurObjectsi].OurVertices.emplace_back();													// Add a new element to dynamic array variable OurVertices. This is the only OurVertices.emplace_back() statement, executed once for each unique vertex attribute set in all face element statements.
 					OurVerticesi++;																						// Update the index variable OurVerticesi of array variable OurVertices[OurVerticesi].
 
@@ -364,14 +428,21 @@ static int objParser(const string& filename)
 					// One of the three new elements of array variable OurIndices is assigned the index (the value of variable OurVerticesi) of the element of array variable OurVertices[OurVerticesi] which contains the new vertex attribute set stored in array variable OurVertices.
 					OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].OurIndices[OurIndicesi - VertexDrawOrderAdjust] = OurVerticesi;	// The element of array variable OurIndices is adjusted by VertexDrawOrderAdjust to adjust the drawing order of triangle vertices from counter-clockwise (Wavefront .obj file format) to clockwise (DirectX format).
 				}
-				// *TEST*
-				// The following two lines must be placed inside the loop that processes each submesh, after all indices for the current submesh have been added.
-				// For the current just-parsed submesh, reduce the capacity of the dynamic array variables to fit their current size, freeing any unused memory.
+				// *TEST* The following two lines must be placed inside the loop that processes each submesh, after all indices for the current submesh have been added.
+				// For the current just-parsed submesh, reduce the capacity of the dynamic array variable to fit its current size, freeing any unused memory.
 				// OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].OurIndices.shrink_to_fit();
 			}
-		} else continue;																												// The statement read is not a geometric vertex, vertex texture coordinate, vertex normal vector, or face element statement. Ignore it and continue.
+		} else continue;									// The statement read is not a geometric vertex, vertex texture coordinate, vertex normal vector, or face element statement. Ignore it and continue.
 	}
 	// End of the while loop. The entire Wavefront .obj file specifying one object has been parsed.
+
+	if (faceElementExpected)								// If at least one face element statement was expected to follow a previously found use material statement, then:
+	{
+		// At least one use material statement is not followed by at least one face element statement. This is the unexpected case, and indicates that at least one use material statement is unused. This is not an error, but it results in logging a warning to the fileLog file.
+		fileLog << "Warning: Malformed Wavefront .obj file: At least one use material statement is unused."
+			<< '\n';
+		// Continue processing.
+	}
 
 	// Close the Wavefront .obj file.
 	obj.close();
@@ -384,29 +455,15 @@ static int objParser(const string& filename)
 	// Write a message to the diagnostic log file logging the deduplication ratio for the current object: (variable VertexAttributeSetsTotal / variable IndicesTotal)
 	// If the deduplication ratio equals 1 (its maximum value) then either no deduplication has been done or the object is simple and contains no duplicate vertices.
 	// Variable IndicesTotal will never be zero, thereby avoiding division by zero when calculating the deduplication ratio.
-	ofstream log("objFileDiagnostics.log", ios::trunc);		// Define the output file stream object representing the diagnostic file (ios::trunc replaces existing content).
-	if (!log)
-	{
-    	// The diagnostic log file could not be opened for writing. Continue without logging.
-	}
-	else
-	{
-		// The diagnostic log file has been successfully opened for writing.
-		log << "Deduplication ratio: "
-			<< static_cast<double>(OurObjects[OurObjectsi].VertexAttributeSetsTotal) /
-								   OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].IndicesTotal
-			<< '\n';
-		if (!log)
-		{
-			// The diagnostic log file could not be written to. Continue without logging.
-		}
-		// Close the diagnostic log file.
-		log.close();
-	}
+	fileLog << "Information: Deduplication ratio: "
+		<< static_cast<double>(OurObjects[OurObjectsi].VertexAttributeSetsTotal) /
+								OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].IndicesTotal
+		<< '\n';
 
 	// For the current just-parsed object, reduce the capacity of the dynamic array variables to fit their current size, freeing any unused memory.
-	OurObjects[OurObjectsi].OurVertices.shrink_to_fit();
 	OurObjects[OurObjectsi].OurSubMeshes.shrink_to_fit();
+	OurObjects[OurObjectsi].OurVertices.shrink_to_fit();
+	OurObjects.shrink_to_fit();
 
 	// Terminate the objParser function and return to the calling function with a return value indicating success.
 	return 0;

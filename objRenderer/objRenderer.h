@@ -9,22 +9,22 @@
 // Robert John Tortorelli
 
 // Pragma Directives.
-// Specify that the compiler include this header file only once when compiling source code files.
+// Specify that the compiler process this header only once per translation unit, even if it is included multiple times. This prevents duplicate declarations and related compile errors.
 #pragma once												// Automatically included by Visual Studio 2022 when creating a header file.
 
-// Header Files.
+// Includes.
+// File Stream Functions.
+#include <fstream>											// File stream operations; i.e., input/output on file based streams including file stream types std::ifstream and std::ofstream.
 // Windows Runtime Template Library (WRL) Header File.
 #include <wrl.h>											// Needed by the Microsoft::WRL::ComPtr smart pointer.
-// Standard Encapsulated Data and Functions for Manipulating String Data Header File.
+// Standard Encapsulated Data and String Functions.
 #include <string>											// String class member functions stof, to_string, etc.
-// Vector Container Class Header File.
+// Vector Container Class Functions.
 #include <vector>											// Vector class member functions push_back, pop_back, etc.
-// Windows API Header File.
-#include <windows.h>										// The Windows API (Win32 API) header file enables you to create 32-bit and 64-bit programs. It includes declarations for both Unicode and ANSI versions of the API. For more information, see Unicode in the Windows API.
 // Direct3D 11 Header File.
-#include <d3d11.h>											// This header is used by Direct3D 11 Graphics.
+#include <d3d11.h>											// Direct3D 11 core functions, types, and interfaces.
 // DirectXMath Header File.
-#include <directxmath.h>                                    // The DirectXMath API provides SIMD-friendly C++ types and functions for common linear algebra and graphics math operations common to DirectX programs.
+#include <directxmath.h>                                    // DirectXMath library functions, types, and interfaces.
 
 //***
 // Structure Declarations.
@@ -88,7 +88,7 @@ struct VERTEX {												// Vertex attributes.
 struct SUBMESH {
 	// CPU-side data.
 	std::string OurMaterialName;							// The name of the material description used by the submesh, in this case the name of a texture material description. It is optional, and not used in rendering but for informational purposes only.
-	Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> pTextureView;	// Smart pointer to a shader resource view interface. A shader resource view interface specifies the subresource a shader can access during rendering. In this case the texture image.
+	Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> pTextureView; // *TEST* .OurSubMeshes[OurSubMeshesi].OurTexture replaces .OurSubMeshes[OurSubMeshesi].pTextureView.	// Smart pointer to a shader resource view interface. A shader resource view interface specifies the subresource a shader can access during rendering. In this case the texture image.
 	// OurIndices:	 Holds the data used to initialize the GPU-side index buffer via pIBuffer, the pointer to the index buffer interface.
 	std::vector<DWORD> OurIndices;							// The dynamic array of DWORD indices, where each array element points to a unique vertex attribute set in an OurVertices array element. Multiple array elements will point to the same OurVertices array element.
 	int IndicesTotal = 0;									// The total number of array elements in array variable OurIndices (OurIndices.size()), e.g., 36 array elements specify a cube. Manually initialized as type int does not have a default constructor.
@@ -127,5 +127,8 @@ struct OBJECT {
 
 // OurObjects.
 extern std::vector<OBJECT> OurObjects;						// The dynamic array of OBJECT structures, with each array element containing the set of attributes of one named object.
+
+// Diagnostic log file.
+extern std::ofstream fileLog;								// Output file stream object representing the diagnostic log file.
 
 // End: External Variable Declarations.
