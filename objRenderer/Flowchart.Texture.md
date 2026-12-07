@@ -5,7 +5,7 @@ if statement EQ "mtllib"
 	objFileStatementsEncountered = 1xxx // Record finding a mtllib statement.
 	if objFileStatementsEncountered NEQ 1000 // If statements other than mtllib have previously been found the Wavefront .obj file is malformed. All mtllib statements must appear before any other statements.
 		write error
-		return RC = error *** return codes must be checked by the calling function. ***
+		return RC = error *** return values must be checked by the calling function. ***
 		// Return from the function due to the error.
 	// Parse the mtllib statement for one or more material template library filenames and assign each filename to an element of array variable mtllib.
 	//   mtllib[mtllibi] returns a material template library filename.
@@ -18,7 +18,7 @@ if statement EQ "usemtl"
 	objFileStatementsEncountered = x1xx // Record finding a usemtl statement.
 	if objFileStatementsEncountered EQ 01xx // If no mtllib statements have previously been found the Wavefront .obj file is malformed. All mtllib statements must appear before any other statements.
 		write error
-		return RC = error *** return codes must be checked by the calling function. ***
+		return RC = error *** return values must be checked by the calling function. ***
 		// Return from the function due to the error.
 	// Parse the usemtl statement for its material description name and assign this name to an element of array variable usemtl.
 	//   usemtl[OurSubMeshesi] returns the material description name associated with the current submesh.

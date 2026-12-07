@@ -15,16 +15,21 @@
 //   Menu: File/ Exit 
 //   Menu: File/ Enter Text
 //   Menu: Help/ About
-// - Return values of all functions in all source code files:
-//   The following return values are passed from the indicated function to the caller:
-//	 RC 0:					(all functions)			Except as indicated below, all functions terminate with RC 0 indicating normal termination.
-//   RC DefWindowProc():	WindowProc function:	Default window message processing.
-//   RC msg.wParam:			WinMain function:		Exit value returned to the operating system.
-//	 RC 1:					objFileFinder function:	Error: No Wavefront .obj file was successfully parsed.
-//	 RC 2:					objParser function:		Error: Cannot open the Wavefront .obj file.
-//	 RC 3:					objParser function:		fileLog << "Malformed Wavefront .obj file: A mtllib statement appears after other statements. mtllib statements must all appear before any other statements."
-//	 RC 4:					objParser function:		fileLog << "Malformed Wavefront .obj file: A usemtl statement appears before any mtllib statements. mtllib statements must all appear before any other statements."
-//	 RC 5:					objParser function:		            Malformed Wavefront .obj file: Required vertex attributes are missing.
+// - Terminating return values and diagnostic messages of all functions in all source code files:
+//	 RC:					Function:				Diagnostic Message:
+//	 RC 0:					(unlisted functions)	N/A: Except as indicated below, all functions terminate with RC 0 indicating normal termination.
+//	 RC DefWindowProc():	WindowProc function:	N/A: Default window message processing.
+//	 RC msg.wParam:			WinMain function:		N/A: Exit value returned to the operating system.
+//	 RC 1:					objFileFinder function:	fileLog << "Error: No Wavefront .obj files were found in the current directory."
+//	 RC 2:					objParser function:		fileLog << "Error: Cannot open the Wavefront .obj file."
+//	 RC 3:					objParser function:		fileLog << "Error: Malformed Wavefront .obj file: A material library statement appears after a use material statement."
+//	 RC 4:					objParser function:		fileLog << "Error: Malformed Wavefront .obj file: A use material statement appears before any material library statement."
+//	 RC 5:					objParser function:		fileLog << "Error: Malformed Wavefront .obj file: A material library statement names a nonexistent Material Template Library .mtl file."
+//	 RC 6:					objParser function:		fileLog << "Error: Malformed Material Template Library .mtl file: A map statement appears before a corresponding new material statement."
+//	 RC 7:					objParser function:		fileLog << "Error: Malformed Wavefront .obj file: Required vertex attributes are missing."
+// - Nonterminating diagnostic messages without return values of all functions in all source code files:
+//							Function:				Diagnostic Message:
+//							objParser				fileLog << "Warning: Malformed Wavefront .obj file: At least one use material statement is not followed by any face element statements, making it unused."
 //
 // Authorship:
 // Robert John Tortorelli

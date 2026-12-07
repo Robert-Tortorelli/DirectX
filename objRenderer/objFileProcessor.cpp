@@ -32,6 +32,8 @@ using std::ios;												// File access mode flags. The ios class defines the 
 // Other Declarations.
 //***
 
+std::filesystem::path exePath;								// Variable exePath contains the path to the current executable. It is used to find the current directory which contains the Wavefront .obj and .mtl files.
+
 // OurObjectsi must be global because it is incremented in successive calls to the objParser function to process multiple 3D objects.
 int OurObjectsi = -1;										// The index variable OurObjectsi of array variable OurObjects[OurObjectsi].
 
@@ -51,7 +53,7 @@ struct WideIndexKey	{										// Structure WideIndexKey: packs variables fv and
 //   The following functions are called asynchronously. They may be called in any order, and multiple times, or not at all, depending on user interaction and other factors.
 //   N/A
 //   The following functions are called synchronously.
-static int objParser(const string& filename);
+static int objParser(const string& objFilename);
 WideIndexKey packWideIndexKey(int fv, int fvt, int fvn);
 static std::size_t hashWideIndexKey(const WideIndexKey& k);
 static bool wideIndexKeysEqual(const WideIndexKey& a, const WideIndexKey& b);
@@ -93,21 +95,20 @@ static bool wideIndexKeysEqual(const WideIndexKey& a, const WideIndexKey& b);
 int objFileFinder(void)
 {
 	// Iterate over all files in the current directory.
-	std::filesystem::path exePath = std::filesystem::current_path();	// Get the path to the current executable and store it in variable exePath.
+	exePath = std::filesystem::current_path();	// Get the path to the current executable and store it in variable exePath.
 	// The following for statement is a range-based for loop that iterates over each file and directory in the directory specified by exePath.
 	//   Type "auto" deduces the type of variable "entry" to be filesystem::directory_entry& (a const reference to a directory entry object) because filesystem::directory_iterator yields elements of type filesystem::directory_entry.
 	//   .is_regular_file(), .path().extension(), and .path().filename().string() are member functions of the filesystem::directory_entry object.
 	for (const auto& entry : std::filesystem::directory_iterator(exePath))
 	{
-		if (entry.is_regular_file() && entry.path().extension() == ".obj")
+		if (entry.is_regular_file() && entry.path().extension() == ".obj")	// If the directory entry object is a regular file (not a directory) and its extension is .obj, then:
 		{
-			// A candidate Wavefront.obj file was found in the current directory: The directory entry object is a regular file and its extension is ".obj".
+			// A candidate Wavefront.obj file was found in the current directory.
 
 			// Attempt to parse one 3D object's descriptive information from the candidate Wavefront .obj file and use it to define the variables needed to render the 3D object.
 			//   Call the objParser function and test whether its return value is zero, indicating success.
-			if (int objParserRC = objParser(entry.path().filename().string()); objParserRC != 0)
+			if (int objParserRC = objParser(entry.path().filename().string()); objParserRC != 0)	// If the objParser function unsuccessfully parsed the Wavefront .obj file or Material Template Library .mtl file, then:
 			{
-				// The objParser function unsuccessfully parsed one Wavefront .obj file.
 				// Terminate the objFileFinder function and return to the calling function with a return value indicating an error.
 				return objParserRC;
 			}
@@ -115,24 +116,26 @@ int objFileFinder(void)
 			// The objParser function successfully parsed one Wavefront .obj file. Examine the next file in the current directory.
 		}
 	}
+	// Either all Wavefront .obj files and Material Template Library .mtl files were successfully parsed or no Wavefront .obj files were found in the current directory.
 
-	// Either at least one Wavefront .obj file was successfully parsed or no Wavefront .obj files were found in the current directory.
-	if (OurObjects.empty())									// Test whether no Wavefront .obj file was successfully parsed.
+	// Check if no Wavefront .obj files were found.
+	if (OurObjects.empty())									// If variable OurObjects is empty indicating no Wavefront .obj files were found, then:
 	{
-		// Error: No Wavefront .obj file was successfully parsed.
+		fileLog << "Error: No Wavefront .obj files were found in the current directory."
+			<< '\n';
 		// Terminate the objFileFinder function and return to the calling function with a return value indicating an error.
 		return 1;
 	}
+	// All Wavefront .obj files and Material Template Library .mtl files were successfully parsed.
 
-	// At least one Wavefront .obj file was successfully parsed.
 	return 0;												// Terminate the objFileFinder function and return to the calling function with a return value indicating success.
 	// End: objFileFinder function
 }
 
 // objParser function: Definition
-//   This function opens, reads, and parses one Wavefront .obj file to define the variables needed to render the 3D object specified in the file.
+//   This function opens, reads, and parses one Wavefront .obj file, specified by variable objFilename, to define the variables needed to render the 3D object specified in the file.
 //   It is called by the objFileFinder function, and runs one time for each Wavefront .obj file found by the objFileFinder function.
-static int objParser(const string& filename)
+static int objParser(const string& objFilename)
 {
 	// Declare index variables of array variable OurObjects.
 	//  *TEST* Processing will change when parsing multiple submeshes is supported in a single Wavefront .obj file.
@@ -144,11 +147,11 @@ static int objParser(const string& filename)
 	// Declare variables used to parse the Wavefront .obj files and Material Template Library .mtl files.
 	//
 	// Variable to keep track of which types of statement have been found while parsing the Wavefront .obj file.
-	int objFileStatementsFound = 0;							// Bitmask (hex 0x0000) to indicate when certain Wavefront .obj file statements have been found.
+	int FileStatementsFound = 0;							// Bitmask (hex 0x0000) to indicate when certain statements have been found.
 	bool faceElementExpected = false;						// Flag that, when true, indicates at least one face element statement is expected to follow a previously found use material statement. Use material statements, without at least one following face element statement, are unused and therefore unexpected.
 	//
-	// Intermediate array variable to temporarily store all of the material library statements' material template library filenames found in the Wavefront .obj file.
-	//   Each element of array variable mtllib contains a material template library filename.
+	// Intermediate array variable to temporarily store all of the material library statements' Material Template Library .mtl filenames found in the Wavefront .obj file.
+	//   Each element of array variable mtllib contains a Material Template Library .mtl filename.
 	//   The array is indexed by variable mtllibi, initialized to -1.
 	vector<string> mtllib; int mtllibi = -1;
 	//
@@ -199,14 +202,19 @@ static int objParser(const string& filename)
 		hashWideIndexKey,									// Key hash function.
 		wideIndexKeysEqual);								// key-equality function.
 
-	string stringtext;										// Holds one statement of the input file stream object representing the Wavefront .obj file.
+	// Declare variables used to parse the current statement of the Wavefront .obj file and the Material Template Library .mtl file.
+	//   These variables are reused for each statement parsed and consequently, after reading a new line from a file, variable stringtext's content is implicitly replaced by getline() while variable lineStream and variable "type" are explicitly reset.
+	string stringtext;										// Holds one statement of the input file stream object representing the current file.
+	istringstream lineStream;								// Input stream object lineStream of class istringstream supports parsing the current statement of the current file using the >> operator, which extracts formatted data from the object lineStream.
+	string type;											// Variable "type" contains the file statement type, i.e., the first word of the statement.
 
-	// Define and open the input file stream object representing the Wavefront .obj file specified by variable filename (ios::in opens for input). The ifstream constructor opens the file; no separate obj.open() call is needed.
-	ifstream obj(filename, ios::in);
+	// Define and open the input file stream object (variable obj) representing the Wavefront .obj file, specified by variable objFilename, (ios::in opens for input). The ifstream constructor opens the file; no separate obj.open() call is needed.
+	ifstream obj(objFilename, ios::in);
 	// Check whether the Wavefront .obj file opened successfully. (!obj), (!obj.is_open()), and (obj.fail()) all indicate an error opening the file.
-	if (!obj)												// If not (!) successful (obj) then:
+	if (!obj)												// If the Wavefront .obj file was not opened successfully, then:
 	{
-		// Error: Cannot open the Wavefront .obj file.
+		fileLog << "Error: Cannot open the Wavefront .obj file."
+			<< '\n';
 		// Terminate the objParser function and return to the calling function with a return value indicating an error.
 		return 2;
 	}
@@ -219,23 +227,22 @@ static int objParser(const string& filename)
 	OurObjects[OurObjectsi].OurSubMeshes.emplace_back();	// Add a new element to the dynamic array variable OurSubMeshes.
 
 	// Parse the Wavefront .obj file.
-	while (getline(obj, stringtext))						// Read an entire statement, from the input file stream object obj, into the string variable stringtext. At eof getline becomes false and the while loop is exited.
+	bool mtllibFilesParsed = false;							// Set a flag to indicate new material descriptions found in all Material Template Library .mtl files have not been parsed.
+	while (getline(obj, stringtext))						// Read an entire statement, from the input file stream object obj, into the string variable stringtext. When getline fails, usually at EOF, the while loop ends.
 	{
-		// Declare variables used to parse the current statement of the Wavefront .obj file.
-		// Declaring variables inside the while loop ensures they are reset at the start of each iteration, which is necessary when reading a new line from the file.
-		istringstream lineStream(stringtext);				// Input stream object lineStream of class istringstream supports parsing the current statement of the Wavefront .obj file using the >> operator, which extracts formatted data from the object lineStream.
-		string type;										// Variable "type" contains the Wavefront .obj file statement type: #, v, vt, vn, f, usemtl, mtllib.
+		// Reset variables before parsing the current statement of the Wavefront .obj file.
+		lineStream.clear();									// Clear the stream state flags of the input stream object lineStream, which is set by a previous extraction operation.
+		lineStream.str(stringtext);							// Input stream object lineStream of class istringstream replaces the stream’s contents and supports parsing the current statement of the file using the >> operator, which extracts formatted data from the object lineStream.
+		type.clear();										// Clear the contents of the string variable "type", which is set by a previous extraction operation.
 
-		lineStream >> type;									// The >> operator extracts the next value from the lineStream input stream object and stores it in the variable type. Here, the next value is the first word of the statement, which indicates the type of the statement.
-
-		// *HERE*
+		lineStream >> type;									// The >> operator extracts the next value from the lineStream input stream object and stores it in the variable "type". Here, the next value is the first word of the statement, which indicates the type of the statement.
 		if (type == "mtllib")
 		{
-			// The statement read is a material library statement. Parse and store it in array variable mtllib.
-			objFileStatementsFound |= 0x1000; 				// Set a flag to indicate a material library statement has been found.
+			// The statement read is a material library statement.
+			FileStatementsFound |= 0x1000; 					// Set a flag to indicate a material library statement has been found.
 
 			// Check for a malformed Wavefront .obj file: A material library statement must appear before all use material statements.
-			if (objFileStatementsFound & 0x0100)			// If any use material statement was found before this material library statement the Wavefront .obj file is malformed.
+			if (FileStatementsFound & 0x0100)				// If any use material statement was found before this material library statement the Wavefront .obj file is malformed, then:
 			{
 				fileLog << "Error: Malformed Wavefront .obj file: A material library statement appears after a use material statement."
 					<< '\n';
@@ -243,22 +250,22 @@ static int objParser(const string& filename)
 				return 3;
 			}
 
-			// Parse and store material template library filenames.
-			// The material library statement may contain multiple material template library filenames, separated by spaces.
-			string mtlFilename;								// Variable mtlFilename contains the next material template library filename specified in the material library statement.
-			while (lineStream >> mtlFilename)				// The >> operator extracts the next value from the lineStream input stream object and stores it in the variable mtlFilename, ending the loop when there are no more values to extract.
+			// Parse the material library statement and store the Material Template Library .mtl filenames in array variable mtllib.
+			// The material library statement may contain multiple Material Template Library .mtl filenames, separated by spaces.
+			string mtllibFilename;							// Variable mtllibFilename contains the next Material Template Library .mtl filename specified in the material library statement.
+			while (lineStream >> mtllibFilename)			// The >> operator extracts the next value from the lineStream input stream object and stores it in the variable mtllibFilename, ending the loop when there are no more values to extract.
 			{
-				mtllib.emplace_back(mtlFilename);			// Add a new element to dynamic array variable mtllib and store the next material template library filename in it.
+				mtllib.emplace_back(mtllibFilename);		// Add a new element to dynamic array variable mtllib and store the next Material Template Library .mtl filename in it.
 				mtllibi++;									// Increment the material library index.
 			}
 		} else if (type == "usemtl")
 		{
-			// The statement read is a use material statement. Parse and store it in array variable usemtl.
-			objFileStatementsFound |= 0x0100;				// Set a flag to indicate a use material statement has been found.
+			// The statement read is a use material statement.
+			FileStatementsFound |= 0x0100;					// Set a flag to indicate a use material statement has been found.
 			faceElementExpected = true;						// Set a flag indicating at least one face element statement is expected to follow the current use material statement.
 
 			// Check for a malformed Wavefront .obj file: A use material statement must appear after all material library statements and there must be at least one material library statement.
-			if (!(objFileStatementsFound & 0x1000))			// If no material library statement was found before this use material statement the Wavefront .obj file is malformed.
+			if (!(FileStatementsFound & 0x1000))			// If no material library statement was found before this use material statement the Wavefront .obj file is malformed, then:
 			{
 				fileLog << "Error: Malformed Wavefront .obj file: A use material statement appears before any material library statement."
 					<< '\n';
@@ -269,18 +276,86 @@ static int objParser(const string& filename)
 			//  *TEST* OurSubMeshesi must be initialized to  0 if this program is not yet processing use material statements or, 
 			//  *TEST* OurSubMeshesi must be initialized to  0 If this program is         processing use material statements but there none, or 
 			//  *TEST* OurSubMeshesi must be initialized to -1 If this program is         processing use material statements and there are at least one.
-			// Parse and store material description names.
+			// Parse the use material statement and store the material description name in array variable usemtl.
 			//   Start a new submesh.
-			usemtl.emplace_back();							// Add a new element to dynamic array variable usemtl.
+			string usemtlDescName;							// Variable usemtlDescName contains the material description name specified in the use material statement.
+			lineStream >> usemtlDescName;					// The >> operator extracts the next value from the lineStream input stream object and stores it in the variable usemtlDescName.
+			usemtl.emplace_back(usemtlDescName);			// Add a new element to dynamic array variable usemtl and store the next material description name in it.
 			OurSubMeshesi++;								// Increment the submesh index.
-			lineStream >> usemtl[OurSubMeshesi];			// The >> operator extracts the next value from the lineStream input stream object and stores it in the array variable usemtl[OurSubMeshesi].
 
-			// All material library statements in the Wavefront .obj file have been parsed and stored.
-			// Parse and store newmtl material descriptions found in all Material Template Library .mtl files.
-			materialDesc.emplace_back();					// Add a new element to dynamic array variable materialDesc.
-			materialDesci++;								// Increment the material description index.
-			// *HERE* Populate materialDesc with the newmtl material description names and associated map_Kd texture image filenames in all Material Template Library .mtl files specified in the Wavefront .obj file's material library statements.
-			// *TEST* materialDesc is a placeholder that will likely be replaced by an unordered_map.
+			// All material library statements in the Wavefront .obj file should have been parsed and the associated Material Template Library .mtl filenames have been stored in array variable mtllib.
+			// In the event another material library statement is found after the current use material statement, the Wavefront .obj file is malformed and the objParser function will terminate with an error return value.
+
+			// Parse new material descriptions found in all Material Template Library .mtl files specified by material library statements in the current Wavefront .obj file.
+			//   This is performed once, when variable mtllibFilesParsed is false.
+			if (!mtllibFilesParsed)
+			{
+				for (const auto& mtlFilename : mtllib)		// This for statement is a range-based for loop that iterates over each Material Template Library .mtl filename specified in array variable mtllib.
+				{
+					// Define and open the input file stream object (variable mtl) representing the Material Template Library .mtl file specified by variable mtlFilename (ios::in opens for input). The ifstream constructor opens the file; no separate mtl.open() call is needed.
+					ifstream mtl(mtlFilename, ios::in);
+					// Check whether the Material Template Library .mtl file opened successfully. (!mtl), (!mtl.is_open()), and (mtl.fail()) all indicate an error opening the file.
+					if (!mtl)								// If the Material Template Library .mtl file did not open successfully, then:
+					{
+						fileLog << "Error: Malformed Wavefront .obj file: A material library statement names a nonexistent Material Template Library .mtl file."
+							<< '\n';
+						// Terminate the objParser function and return to the calling function with a return value indicating an error.
+						return 5;
+					}
+					// The Material Template Library .mtl file opened successfully.
+
+					// Parse the Material Template Library .mtl file.
+					while (getline(mtl, stringtext))		// Read an entire statement, from the input file stream object mtl, into the string variable stringtext. When getline fails, usually at EOF, the while loop ends.
+					{
+						// Reset variables before parsing the current statement of the Material Template Library .mtl file.
+						lineStream.clear();					// Clear the stream state flags of the input stream object lineStream, which is set by a previous extraction operation.
+						lineStream.str(stringtext);			// Input stream object lineStream of class istringstream replaces the stream’s contents and supports parsing the current statement of the file using the >> operator, which extracts formatted data from the object lineStream.
+						type.clear();						// Clear the contents of the string variable "type", which is set by a previous extraction operation.
+
+						lineStream >> type;					// The >> operator extracts the next value from the lineStream input stream object and stores it in the variable "type". Here, the next value is the first word of the statement, which indicates the type of the statement.
+						if (type == "newmtl")
+						{
+							// The statement read is a new material statement.
+							FileStatementsFound |= 0x0010;	// Set a flag to indicate a new material statement has been found.
+
+							// Check for a malformed Material Template Library .mtl file is not needed:
+							// A new material statement can appear multiple times in a Material Template Library .mtl file. Consequently, 
+							//   Each new material statement can be followed by zero or more map statements.
+							//   Each new material statement can be preceded by zero or more map statements, which are associated with the previous new material statement.
+
+							// Parse the new material statement and store the material description name in array variable materialDesc.
+							// *TEST* materialDesc is a placeholder that likely should be replaced by an unordered_map to improve performance.
+							string newmtlDescName;			// Variable newmtlDescName contains the new material description name specified in the new material statement.
+							lineStream >> newmtlDescName;	// The >> operator extracts the next value from the lineStream input stream object and stores it in the variable newmtlDescName.
+							materialDesc.emplace_back();	// Add a new element to dynamic array variable materialDesc.
+							materialDesci++;				// Increment the material description index.
+							materialDesc[materialDesci].newmtl = newmtlDescName;	// Store the new material description name in the new element of dynamic array variable materialDesc.
+						}
+						else if (type == "map_Kd")
+						{
+							// The statement read is a map statement.
+
+							// Check for a malformed Material Template Library .mtl file: A new material statement must precede a map statement.
+							if (!(FileStatementsFound & 0x0010))	// If no new material statement was found before this map statement the Material Template Library .mtl file is malformed, then:
+							{
+								fileLog << "Error: Malformed Material Template Library .mtl file: A map statement appears before a corresponding new material statement."
+									<< '\n';
+								// Terminate the objParser function and return to the calling function with a return value indicating an error.
+								return 6;
+							}
+
+							string map_KdFilename;			// Variable map_KdFilename contains the texture image filename specified in the diffuse color texture map statement.
+							lineStream >> map_KdFilename;	// The >> operator extracts the next value from the lineStream input stream object and stores it in the variable map_KdFilename.
+							materialDesc[materialDesci].map_Kd = map_KdFilename;	// Store the texture image filename in the new element of dynamic array variable materialDesc.
+							//*HERE*
+							// Try:
+							lineStream >> materialDesc[materialDesci].map_Kd;		// Variables like map_KdFilename are more an interim placeholder than array variables like v, vt, vn. Are variables like map_KdFilename even needed?
+						}
+					}
+				}
+				// End of the for loop. All new material descriptions found in all Material Template Library .mtl files have been parsed.
+				mtllibFilesParsed = true;					// Set a flag to indicate all new material descriptions found in all Material Template Library .mtl files have been parsed.
+			}
 		} else if (type == "v")
 		{
 			// The statement read is a geometric vertex statement. Parse and store it in array variable v.
@@ -303,7 +378,7 @@ static int objParser(const string& filename)
 		{
 			// The statement read is a face element statement, therefore all vertex attribute statements and all material statements in the Wavefront .obj file have been parsed and stored. Begin populating the array variable OurObjects.
 			//   The current face element statement will be parsed to assemble a triangle's three vertex attribute sets, which are used to populate three elements of array variable OurVertices, while also populating three elements of array variable OurIndices with the indices of array variable OurVertices corresponding to the three vertex attribute sets.
-			//   *TEST* Use material statements have been parsed and stored, and will be used to assign a texture image filename to the current submesh.
+			//   *TEST* use material statements have been parsed and stored, and will be used to assign a texture image filename to the current submesh.
 
 			if (faceElementExpected)						// If at least one face element statement was expected to follow a previously found use material statement, then:
 			{
@@ -316,12 +391,13 @@ static int objParser(const string& filename)
 
 			// This program requires that all three types of vertex attribute statements be specified in the Wavefront .obj file.
 			// Check if any of the array variables v, vt, or vn is empty, i.e., if geometric vertex statements, vertex texture coordinate statements, or vertex normal vector statements are not specified in the Wavefront .obj file.
-			// This can occur when the Wavefront .obj file is valid but only contains geometric vertex statements and face element statements, but not vertex texture coordinate statements and vertex normal vector statements.
-			if (vi == -1 || vti == -1 || vni == -1)			// If vi or vti or vni is -1, then the Wavefront .obj file does not contain the required vertex attribute statements.
+			//   This can occur when the Wavefront .obj file is valid but only contains geometric vertex statements and face element statements, but not vertex texture coordinate statements and vertex normal vector statements.
+			if (vi == -1 || vti == -1 || vni == -1)			// If vi or vti or vni is -1, then the Wavefront .obj file does not contain the required vertex attribute statements, then:
 			{
-				// Malformed Wavefront .obj file: Required vertex attributes are missing.
+				fileLog << "Error: Malformed Wavefront .obj file: Required vertex attributes are missing."
+					<< '\n';
 				// Terminate the objParser function and return to the calling function with a return value indicating an error.
-				return 5;
+				return 7;
 			}
 			// The Wavefront .obj file does contain the required vertex attribute statements.
 
@@ -390,16 +466,14 @@ static int objParser(const string& filename)
 				const WideIndexKey key = packWideIndexKey(fv, fvt, fvn);
 				// Use variable "key", to look for the current face element triplet in the map to see if it already exists.
 				auto it = faceElementTripletToIndex.find(key); // Variable "it" is an iterator pointing to the matching key/value pair found in the map, or to end() if not found, when attempting to find the search key (variable "key").
-				DWORD index;								   // Variable "index" will store the index of an existing vertex attribute set in variable OurVertices, if the current face element triplet is found in the map.
 				if (it != faceElementTripletToIndex.end())
 				{
 					// The current face element triplet already exists in the map.
 					// Therefore, the associated index of an existing vertex attribute set in variable OurVertices is available to be retrieved.
 					// Because the associative container stores key/value pairs, 'first' (the term referencing the first stored value in the pair) is the key and 'second' (the term referencing the second stored value in the pair) is the associated index of the existing vertex attribute set in variable OurVertices.
-					// "index = it->second" copies to variable "index" the associated index of the existing vertex attribute set in variable OurVertices.
-					index = it->second;						// The index of the existing vertex attribute set in variable OurVertices is now stored in variable "index".
+					// Assigning it->second to a variable copies the associated index of the existing vertex attribute set in variable OurVertices.
 					// The element of array variable OurIndices is adjusted by VertexDrawOrderAdjust to adjust the drawing order of triangle vertices from counter-clockwise (Wavefront .obj file format) to clockwise (DirectX format).
-     				OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].OurIndices[OurIndicesi - VertexDrawOrderAdjust] = index;
+     				OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].OurIndices[OurIndicesi - VertexDrawOrderAdjust] = it->second;	// The index of the existing vertex attribute set in variable OurVertices is assigned to the element of array variable OurIndices.
 				}
 				else
 				{
@@ -438,8 +512,8 @@ static int objParser(const string& filename)
 
 	if (faceElementExpected)								// If at least one face element statement was expected to follow a previously found use material statement, then:
 	{
-		// At least one use material statement is not followed by at least one face element statement. This is the unexpected case, and indicates that at least one use material statement is unused. This is not an error, but it results in logging a warning to the fileLog file.
-		fileLog << "Warning: Malformed Wavefront .obj file: At least one use material statement is unused."
+		// At least one use material statement is not followed by any face element statements. This is the unexpected case, and indicates that at least one use material statement is unused. This is not a terminal error, but it results in logging a warning to the fileLog file.
+		fileLog << "Warning: Malformed Wavefront .obj file: At least one use material statement is not followed by any face element statements, making it unused."
 			<< '\n';
 		// Continue processing.
 	}
