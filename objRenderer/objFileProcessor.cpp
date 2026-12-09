@@ -35,9 +35,9 @@ using std::ios;												// File access mode flags. The ios class defines the 
 std::filesystem::path exePath;								// Variable exePath contains the path to the current executable. It is used to find the current directory which contains the Wavefront .obj and .mtl files.
 
 // OurObjectsi must be global because it is incremented in successive calls to the objParser function to process multiple 3D objects.
-int OurObjectsi = -1;										// The index variable OurObjectsi of array variable OurObjects[OurObjectsi].
+int OurObjectsi = -1;										// The index variable OurObjectsi of dynamic array variable OurObjects[OurObjectsi].
 
-// WideIndexKey is a type declaration for a packed face element triplet (fv, fvt, fvn) used as a key, variable "key", in the unordered map to deduplicate face element triplets to ensure only unique vertex attribute sets are added to array variable OurVertices when populating it.
+// WideIndexKey is a type declaration for a packed face element triplet (fv, fvt, fvn) used as a key, variable "key", in the unordered map to deduplicate face element triplets to ensure only unique vertex attribute sets are added to dynamic array variable OurVertices when populating it.
 // WideIndexKey must be declared 1) before the unordered map is declared (because the unordered map uses WideIndexKey as a key type) and 2) before the function prototypes that reference it.
 struct WideIndexKey	{										// Structure WideIndexKey: packs variables fv and fvt into one uint64_t (32 bits each); packs variable fvn into another uint64_t (32 bits).
 	std::uint64_t lo;										// Variable fv	in the first 32 bits, variable fvt in the second 32 bits.
@@ -137,12 +137,12 @@ int objFileFinder(void)
 //   It is called by the objFileFinder function, and runs one time for each Wavefront .obj file found by the objFileFinder function.
 static int objParser(const string& objFilename)
 {
-	// Declare index variables of array variable OurObjects.
+	// Declare index variables of dynamic array variable OurObjects.
 	//  *TEST* Processing will change when parsing multiple submeshes is supported in a single Wavefront .obj file.
 	//  *TEST* OurSubMeshesi must be initialized to 0 if there is only one submesh in the Wavefront .obj file (0 or 1 use material statements), and incremented for each new submesh in the Wavefront .obj file.
-	int OurSubMeshesi = 0;									// The index variable OurSubMeshesi	of array variable OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].
-	int OurVerticesi = -1;									// The index variable OurVerticesi	of array variable OurObjects[OurObjectsi].OurVertices[OurVerticesi].
-	int OurIndicesi = -1;									// The index variable OurIndicesi	of array variable OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].OurIndices[OurIndicesi].
+	int OurSubMeshesi = 0;									// The index variable OurSubMeshesi	of dynamic array variable OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].
+	int OurVerticesi = -1;									// The index variable OurVerticesi	of dynamic array variable OurObjects[OurObjectsi].OurVertices[OurVerticesi].
+	int OurIndicesi = -1;									// The index variable OurIndicesi	of dynamic array variable OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].OurIndices[OurIndicesi].
 
 	// Declare variables used to parse the Wavefront .obj files and Material Template Library .mtl files.
 	//
@@ -150,19 +150,19 @@ static int objParser(const string& objFilename)
 	int FileStatementsFound = 0;							// Bitmask (hex 0x0000) to indicate when certain statements have been found.
 	bool faceElementExpected = false;						// Flag that, when true, indicates at least one face element statement is expected to follow a previously found use material statement. Use material statements, without at least one following face element statement, are unused and therefore unexpected.
 	//
-	// Intermediate array variable to temporarily store all of the material library statements' Material Template Library .mtl filenames found in the Wavefront .obj file.
-	//   Each element of array variable mtllib contains a Material Template Library .mtl filename.
-	//   The array is indexed by variable mtllibi, initialized to -1.
+	// Intermediate dynamic array variable to temporarily store all of the material library statements' Material Template Library .mtl filenames found in the Wavefront .obj file.
+	//   Each element of dynamic array variable mtllib contains a Material Template Library .mtl filename.
+	//   The dynamic array variable is indexed by variable mtllibi, initialized to -1.
 	vector<string> mtllib; int mtllibi = -1;
 	//
-	// Intermediate array variable to temporarily store all of the usemtl material description names found in the Wavefront .obj file.
-	//   Each element of array variable usemtl contains a material description name and is associated with a submesh.
-	//   The array is indexed by variable OurSubMeshesi.
+	// Intermediate dynamic array variable to temporarily store all of the usemtl material description names found in the Wavefront .obj file.
+	//   Each element of dynamic array variable usemtl contains a material description name and is associated with a submesh.
+	//   The dynamic array variable is indexed by variable OurSubMeshesi.
 	vector<string> usemtl;
 	//
-	// Intermediate array variable to temporarily store all of the newmtl material descriptions found in all Material Template Library .mtl files.
-	//   Each element of array variable materialDesc contains a material description name and associated map_Kd texture image filename.
-	//   The array is indexed by variable materialDesci, initialized to -1.
+	// Intermediate dynamic array variable to temporarily store all of the newmtl material descriptions found in all Material Template Library .mtl files.
+	//   Each element of dynamic array variable materialDesc contains a material description name and associated map_Kd texture image filename.
+	//   The dynamic array variable is indexed by variable materialDesci, initialized to -1.
 	//vector<string> newmtl; int newmtli = -1;
 	struct NEWMTL {											// Structure NEWMTL: contains a material description name and associated map_Kd texture image filename.
 		string newmtl;										// Material description name.
@@ -170,15 +170,15 @@ static int objParser(const string& objFilename)
 	};
 	vector<NEWMTL> materialDesc; int materialDesci = -1;	// The dynamic array of NEWMTL structures, with each array element containing the set of attributes of one named material description.
 	//
-	// Intermediate array variables to temporarily store all of the vertex attributes found in the Wavefront .obj file, in preparation for using these vertex attributes to populate array variable OurVertices:
-	//   Each array variable is a one-dimensional array of structures, where each array element (each structure) contains vertex attributes of a given type, v, vt, or vn, for one vertex.
-	//   v  is the array variable of structures for geometric vertices,			where each structure contains three floating-point values (x, y, z).
-	//   vt is the array variable of structures for vertex texture coordinates, where each structure contains two   floating-point values (x, y; usually named U, V in computer graphics).
-	//   vn is the array variable of structures for vertex normal vectors,		where each structure contains three floating-point values (x, y, z).
-	//   Each array variable is indexed by a variable, vi, vni, or vti, initialized to -1, that is incremented by 1 each time a new vertex attribute is stored in the array variable.
-	vector<DirectX::XMFLOAT3> v;  int vi = -1;				// Geometric vertices		  dynamically allocated array variable, and index (v[vi]).
-	vector<DirectX::XMFLOAT2> vt; int vti = -1;				// Vertex texture coordinates dynamically allocated array variable, and index (vt[vti]).
-	vector<DirectX::XMFLOAT3> vn; int vni = -1;				// Vertex normal vectors	  dynamically allocated array variable, and index (vn[vni]).
+	// Intermediate dynamic array variables to temporarily store all of the vertex attributes found in the Wavefront .obj file, in preparation for using these vertex attributes to populate dynamic array variable OurVertices:
+	//   Each dynamic array variable is a one-dimensional dynamic array of XMFLOAT3 structures,	where each array element (each structure) contains vertex attributes of a given type, v, vt, or vn, for one vertex.
+	//   v  is the dynamic array variable of XMFLOAT3 structures for geometric vertices,		where each structure					  contains three floating-point values (x, y, z).
+	//   vt is the dynamic array variable of XMFLOAT3 structures for vertex texture coordinates,where each structure					  contains two   floating-point values (x, y; usually named U, V in computer graphics).
+	//   vn is the dynamic array variable of XMFLOAT3 structures for vertex normal vectors,		where each structure					  contains three floating-point values (x, y, z).
+	//   Each dynamic array variable is indexed by a variable, vi, vni, or vti, initialized to -1, that is incremented by 1 each time a new vertex attribute is stored in the dynamic array variable.
+	vector<DirectX::XMFLOAT3> v;  int vi = -1;				// Geometric vertices		  dynamic array variable, and index (v[vi]).
+	vector<DirectX::XMFLOAT2> vt; int vti = -1;				// Vertex texture coordinates dynamic array variable, and index (vt[vti]).
+	vector<DirectX::XMFLOAT3> vn; int vni = -1;				// Vertex normal vectors	  dynamic array variable, and index (vn[vni]).
 	//
 	// Declare the face element vertex attribute indices, and the slash character, of the current face element triplet (e.g., triplet v1/vt1/vn1) in the face element statement (f v1/vt1/vn1 v2/vt2/vn2 v3/vt3/vn3).
 	int fv;													// Geometric vertex index (v1, or v2, or v3).
@@ -186,11 +186,11 @@ static int objParser(const string& objFilename)
 	int fvn;												// Vertex normal vector index (vn1, or vn2, or vn3).
 	char slash = '/';										// The slash character ('/') is a delimiter used to parse the face element.
 
-	// unordered_map placed inside function objParser supports per-object (per-Wavefront .obj file) deduplication of face element triplets to ensure only unique vertex attribute sets are added to array variable OurVertices when populating it.
+	// unordered_map placed inside function objParser supports per-object (per-Wavefront .obj file) deduplication of face element triplets to ensure only unique vertex attribute sets are added to dynamic array variable OurVertices when populating it.
 	// unordered_map placed globally				  would mix face element triplets from different objects that, in this program, do not share face element triplets nor vertex attribute sets, thereby causing rendering errors.
 	unordered_map<											// Maps a packed face element triplet (variable of type WideIndexKey) to the corresponding index (variable of type DWORD) in OurVertices.
 		WideIndexKey,										// Key type:	WideIndexKey represents a packed face element triplet.
-		DWORD,												// Value type:	DWORD represents the index of array variable OurVertices.
+		DWORD,												// Value type:	DWORD represents the index of dynamic array variable OurVertices.
 		std::size_t(*)(const WideIndexKey&),				// Function pointer type for the key hash function.		Equivalent to decltype(&hashWideIndexKey)	as &hashWideIndexKey	is a pointer to that function, and decltype(&hashWideIndexKey)	 is the function pointer type.
 		bool(*)(const WideIndexKey&, const WideIndexKey&)	// Function pointer type for the key-equality function. Equivalent to decltype(&wideIndexKeysEqual)	as &wideIndexKeysEqual	is a pointer to that function, and decltype(&wideIndexKeysEqual) is the function pointer type.
 	> faceElementTripletToIndex(							// The unordered_map object. It invokes the functions hashWideIndexKey and wideIndexKeysEqual in statements such as faceElementTripletToIndex.find() and faceElementTripletToIndex.operator[](key)) during parsing.
@@ -250,7 +250,7 @@ static int objParser(const string& objFilename)
 				return 3;
 			}
 
-			// Parse the material library statement and store the Material Template Library .mtl filenames in array variable mtllib.
+			// Parse the material library statement and store the Material Template Library .mtl filenames in dynamic array variable mtllib.
 			// The material library statement may contain multiple Material Template Library .mtl filenames, separated by spaces.
 			string mtllibFilename;							// Variable mtllibFilename contains the next Material Template Library .mtl filename specified in the material library statement.
 			while (lineStream >> mtllibFilename)			// The >> operator extracts the next value from the lineStream input stream object and stores it in the variable mtllibFilename, ending the loop when there are no more values to extract.
@@ -276,21 +276,21 @@ static int objParser(const string& objFilename)
 			//  *TEST* OurSubMeshesi must be initialized to  0 if this program is not yet processing use material statements or, 
 			//  *TEST* OurSubMeshesi must be initialized to  0 If this program is         processing use material statements but there none, or 
 			//  *TEST* OurSubMeshesi must be initialized to -1 If this program is         processing use material statements and there are at least one.
-			// Parse the use material statement and store the material description name in array variable usemtl.
+			// Parse the use material statement and store the material description name in dynamic array variable usemtl.
 			//   Start a new submesh.
 			string usemtlDescName;							// Variable usemtlDescName contains the material description name specified in the use material statement.
 			lineStream >> usemtlDescName;					// The >> operator extracts the next value from the lineStream input stream object and stores it in the variable usemtlDescName.
 			usemtl.emplace_back(usemtlDescName);			// Add a new element to dynamic array variable usemtl and store the next material description name in it.
 			OurSubMeshesi++;								// Increment the submesh index.
 
-			// All material library statements in the Wavefront .obj file should have been parsed and the associated Material Template Library .mtl filenames have been stored in array variable mtllib.
+			// All material library statements in the Wavefront .obj file should have been parsed and the associated Material Template Library .mtl filenames have been stored in dynamic array variable mtllib.
 			// In the event another material library statement is found after the current use material statement, the Wavefront .obj file is malformed and the objParser function will terminate with an error return value.
 
 			// Parse new material descriptions found in all Material Template Library .mtl files specified by material library statements in the current Wavefront .obj file.
 			//   This is performed once, when variable mtllibFilesParsed is false.
 			if (!mtllibFilesParsed)
 			{
-				for (const auto& mtlFilename : mtllib)		// This for statement is a range-based for loop that iterates over each Material Template Library .mtl filename specified in array variable mtllib.
+				for (const auto& mtlFilename : mtllib)		// This for statement is a range-based for loop that iterates over each Material Template Library .mtl filename specified in dynamic array variable mtllib.
 				{
 					// Define and open the input file stream object (variable mtl) representing the Material Template Library .mtl file specified by variable mtlFilename (ios::in opens for input). The ifstream constructor opens the file; no separate mtl.open() call is needed.
 					ifstream mtl(mtlFilename, ios::in);
@@ -323,7 +323,7 @@ static int objParser(const string& objFilename)
 							//   Each new material statement can be followed by zero or more map statements.
 							//   Each new material statement can be preceded by zero or more map statements, which are associated with the previous new material statement.
 
-							// Parse the new material statement and store the material description name in array variable materialDesc.
+							// Parse the new material statement and store the material description name in dynamic array variable materialDesc.
 							// *TEST* materialDesc is a placeholder that likely should be replaced by an unordered_map to improve performance.
 							string newmtlDescName;			// Variable newmtlDescName contains the new material description name specified in the new material statement.
 							lineStream >> newmtlDescName;	// The >> operator extracts the next value from the lineStream input stream object and stores it in the variable newmtlDescName.
@@ -344,12 +344,11 @@ static int objParser(const string& objFilename)
 								return 6;
 							}
 
-							string map_KdFilename;			// Variable map_KdFilename contains the texture image filename specified in the diffuse color texture map statement.
-							lineStream >> map_KdFilename;	// The >> operator extracts the next value from the lineStream input stream object and stores it in the variable map_KdFilename.
-							materialDesc[materialDesci].map_Kd = map_KdFilename;	// Store the texture image filename in the new element of dynamic array variable materialDesc.
+							//string map_KdFilename;			// Variable map_KdFilename contains the texture image filename specified in the diffuse color texture map statement.
+							//lineStream >> map_KdFilename;	// The >> operator extracts the next value from the lineStream input stream object and stores it in the variable map_KdFilename.
+							//materialDesc[materialDesci].map_Kd = map_KdFilename;	// Store the texture image filename in the new element of dynamic array variable materialDesc.
 							//*HERE*
-							// Try:
-							lineStream >> materialDesc[materialDesci].map_Kd;		// Variables like map_KdFilename are more an interim placeholder than array variables like v, vt, vn. Are variables like map_KdFilename even needed?
+							lineStream >> materialDesc[materialDesci].map_Kd;// The >> operator extracts the next value from the lineStream input stream object and stores it in the variable materialDesc[materialDesci].map_Kd.
 						}
 					}
 				}
@@ -358,26 +357,26 @@ static int objParser(const string& objFilename)
 			}
 		} else if (type == "v")
 		{
-			// The statement read is a geometric vertex statement. Parse and store it in array variable v.
+			// The statement read is a geometric vertex statement. Parse and store it in dynamic array variable v.
 			v.emplace_back();								// Add a new element to dynamic array variable v.
 			vi++;											// Increment the geometric vertex index.
-			lineStream >> v[vi].x >> v[vi].y >> v[vi].z;	// The >> operator extracts the next three values from the lineStream input stream object and stores them in the array variables v[vi].x, then v[vi].y, then v[vi].z.
+			lineStream >> v[vi].x >> v[vi].y >> v[vi].z;	// The >> operator extracts the next three values from the lineStream input stream object and stores them in the dynamic array variables v[vi].x, then v[vi].y, then v[vi].z.
 		} else if (type == "vt")
 		{
-			// The statement read is a vertex texture coordinate statement. Parse and store it in array variable vt.
+			// The statement read is a vertex texture coordinate statement. Parse and store it in dynamic array variable vt.
 			vt.emplace_back();								// Add a new element to dynamic array variable vt.
 			vti++;											// Increment the vertex texture coordinate index.
-			lineStream >> vt[vti].x >> vt[vti].y;			// The >> operator extracts the next two values from the lineStream input stream object and stores them in the array variables vt[vti].x, then vt[vti].y.
+			lineStream >> vt[vti].x >> vt[vti].y;			// The >> operator extracts the next two values from the lineStream input stream object and stores them in the dynamic array variables vt[vti].x, then vt[vti].y.
 		} else if (type == "vn")
 		{
-			// The statement read is a vertex normal vector statement. Parse and store it in array variable vn.
+			// The statement read is a vertex normal vector statement. Parse and store it in dynamic array variable vn.
 			vn.emplace_back();								// Add a new element to dynamic array variable vn.
 			vni++;											// Increment the vertex normal vector index.
-			lineStream >> vn[vni].x >> vn[vni].y >> vn[vni].z;	// The >> operator extracts the next three values from the lineStream input stream object and stores them in the array variables vn[vni].x, then vn[vni].y, then vn[vni].z.
+			lineStream >> vn[vni].x >> vn[vni].y >> vn[vni].z;	// The >> operator extracts the next three values from the lineStream input stream object and stores them in the dynamic array variables vn[vni].x, then vn[vni].y, then vn[vni].z.
 		} else if (type == "f")
 		{
-			// The statement read is a face element statement, therefore all vertex attribute statements and all material statements in the Wavefront .obj file have been parsed and stored. Begin populating the array variable OurObjects.
-			//   The current face element statement will be parsed to assemble a triangle's three vertex attribute sets, which are used to populate three elements of array variable OurVertices, while also populating three elements of array variable OurIndices with the indices of array variable OurVertices corresponding to the three vertex attribute sets.
+			// The statement read is a face element statement, therefore all vertex attribute statements and all material statements in the Wavefront .obj file have been parsed and stored. Begin populating the dynamic dynamic array variable OurObjects.
+			//   The current face element statement will be parsed to assemble a triangle's three vertex attribute sets, which are used to populate three elements of dynamic dynamic array variable OurVertices, while also populating three elements of dynamic array variable OurIndices with the indices of dynamic array variable OurVertices corresponding to the three vertex attribute sets.
 			//   *TEST* use material statements have been parsed and stored, and will be used to assign a texture image filename to the current submesh.
 
 			if (faceElementExpected)						// If at least one face element statement was expected to follow a previously found use material statement, then:
@@ -390,7 +389,7 @@ static int objParser(const string& objFilename)
 			}
 
 			// This program requires that all three types of vertex attribute statements be specified in the Wavefront .obj file.
-			// Check if any of the array variables v, vt, or vn is empty, i.e., if geometric vertex statements, vertex texture coordinate statements, or vertex normal vector statements are not specified in the Wavefront .obj file.
+			// Check if any of the dynamic array variables v, vt, or vn is empty, i.e., if geometric vertex statements, vertex texture coordinate statements, or vertex normal vector statements are not specified in the Wavefront .obj file.
 			//   This can occur when the Wavefront .obj file is valid but only contains geometric vertex statements and face element statements, but not vertex texture coordinate statements and vertex normal vector statements.
 			if (vi == -1 || vti == -1 || vni == -1)			// If vi or vti or vni is -1, then the Wavefront .obj file does not contain the required vertex attribute statements, then:
 			{
@@ -401,30 +400,30 @@ static int objParser(const string& objFilename)
 			}
 			// The Wavefront .obj file does contain the required vertex attribute statements.
 
-			// Assemble the three vertex attribute sets for each triangle specified by the current face element statement, and store them in three elements of array variable OurVertices, while also populating three elements of array variable OurIndices with the indices of array variable OurVertices corresponding to the three face element triplets in the current face element statement.
+			// Assemble the three vertex attribute sets for each triangle specified by the current face element statement, and store them in three elements of dynamic array variable OurVertices, while also populating three elements of dynamic array variable OurIndices with the indices of dynamic array variable OurVertices corresponding to the three face element triplets in the current face element statement.
 			// This is accomplished by the following steps, which are performed for each face element statement. These steps include, as described, adjusting the vertex attributes from the Wavefront .obj file format to the DirectX format, adjusting the face element vertex attribute indices from the Wavefront .obj file format to the C++ standard, and adjusting the drawing order of triangle vertices from counter-clockwise (Wavefront .obj file format) to clockwise (DirectX format).
 
 			// Parse each of the three triplets (e.g., triplet v1/vt1/vn1) in the face element statement (f v1/vt1/vn1 v2/vt2/vn2 v3/vt3/vn3).
 			//   Each of the three triplets (e.g., triplet v1/vt1/vn1) in the face element statement consists of three positive numbers referring to three vertex attribute statements specifying one triangle vertex, which together comprise one vertex attribute set.
-			//   This vertex attribute set, if unique (new; not previously seen), is stored in the next sequential element of array variable OurVertices.
-			//   This results in copying unique sets of vertex attributes, from the array variables v, vt, and vn to array variable OurVertices, in the order that the face element triplets are first encountered across face element statements in the Wavefront .obj file, after adjusting each vertex attribute from the Wavefront .obj file format to the DirectX format.
+			//   This vertex attribute set, if unique (new; not previously seen), is stored in the next sequential element of dynamic array variable OurVertices.
+			//   This results in copying unique sets of vertex attributes, from the dynamic array variables v, vt, and vn to dynamic array variable OurVertices, in the order that the face element triplets are first encountered across face element statements in the Wavefront .obj file, after adjusting each vertex attribute from the Wavefront .obj file format to the DirectX format.
 			//
 			// Explanation:
-			// Vertex attributes have been stored in the array variables v, vt, and vn in the same order in which they appear in the Wavefront .obj file.
+			// Vertex attributes have been stored in the dynamic array variables v, vt, and vn in the same order in which they appear in the Wavefront .obj file.
 			// Therefore, the first geometric vertex attribute (v) in the Wavefront .obj file is stored in v[0].
 			// Each triplet in a face element statement (f v1/vt1/vn1 v2/vt2/vn2 v3/vt3/vn3), for example 3/2/2 in f 3/2/2 8/4/2 4/5/2, refers to one vertex attribute set for one vertex of a triangle, and consists of three positive numbers referring to the order of vertex attribute statements in the Wavefront .obj file:
 			// - The first	number	(e.g., 3) is the geometric vertex index				(v1,  or v2,  or v3)	that refers to the order of geometric vertex statements				in the Wavefront .obj file. For example, 3 refers to the third 	geometric vertex statement			in the Wavefront .obj file, which is stored in v[2]		because of the decrementing by 1 described below.
 			// - The second number	(e.g., 2) is the vertex texture coordinate index	(vt1, or vt2, or vt3)	that refers to the order of vertex texture coordinate statements	in the Wavefront .obj file. For example, 2 refers to the second vertex texture coordinate statement	in the Wavefront .obj file, which is stored in vt[1]	because of the decrementing by 1 described below.
 			// - The third	number	(e.g., 2) is the vertex normal vector index			(vn1, or vn2, or vn3)	that refers to the order of vertex normal vector statements			in the Wavefront .obj file. For example, 2 refers to the second vertex normal vector statement		in the Wavefront .obj file, which is stored in vn[1]	because of the decrementing by 1 described below.
 			// Each triplet in a face element statement (f v1/vt1/vn1 v2/vt2/vn2 v3/vt3/vn3), for example 3/2/2 in f 3/2/2 8/4/2 4/5/2, is parsed into the index variables fv (= 3), fvt (= 2), and fvn (= 2) and then immediately decremented by 1, making 0 the first index as is standard for C++.
-			// fv, fvt, and fvn are the face element vertex attribute indices used to access the array variables v[fv], vt[fvt], and vn[fvn].
+			// fv, fvt, and fvn are the face element vertex attribute indices used to access the dynamic array variables v[fv], vt[fvt], and vn[fvn].
 			//
 			// As a result, v[fv], vt[fvt], and vn[fvn] store the corresponding vertex attributes referenced by the current face triplet:
 			// Specifically, the (fv + 1)-th v statement, the (fvt + 1)-th vt statement, and the (fvn + 1)-th vn statement in the Wavefront .obj file.
 
-			// Add three new elements to array variable OurIndices, which will be populated with the indices of array variable OurVertices corresponding to the three face element triplets in the current face element statement.
+			// Add three new elements to dynamic array variable OurIndices, which will be populated with the indices of dynamic array variable OurVertices corresponding to the three face element triplets in the current face element statement.
 			OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].OurIndices.resize(OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].OurIndices.size() + 3);	// Resize the dynamic array variable OurIndices to add three new elements to it. This is the only OurIndices.resize() statement, executed once for each face element triplet in all face element statements.
-			OurIndicesi += 3;																																	// Update the index variable OurIndicesi of array variable OurIndices[OurIndicesi].
+			OurIndicesi += 3;																																	// Update the index variable OurIndicesi of dynamic array variable OurIndices[OurIndicesi].
 
 			for (int i = 0; i <= 2; i++)																														// Parse each of the three triplets.
 			{
@@ -432,33 +431,33 @@ static int objParser(const string& objFilename)
 				lineStream >> fv >> slash >> fvt >> slash >> fvn;																								// The >> operator extracts the next three values, delimited by the slash character ('/'), from the lineStream input stream object and stores them in the variables fv, then fvt, then fvn.
 
 				// Decrement the face element vertex attribute indices by 1 to adjust them from the Wavefront .obj file format to the C++ standard, which uses 0 as the first index.
-				// The face element vertex attribute indices are decremented by 1 because in C++ index variables vi, vti, and vni of the vertex attribute array variables v[vi], vt[vti], and vn[vni] index from 0, while the Wavefront .obj file format indices index from 1.
+				// The face element vertex attribute indices are decremented by 1 because in C++ index variables vi, vti, and vni of the vertex attribute dynamic array variables v[vi], vt[vti], and vn[vni] index from 0, while the Wavefront .obj file format indices index from 1.
 				fv--; fvt--; fvn--;
 
 				// The candidate vertex attribute set is comprised of v[fv], vt[fvt], and vn[fvn].
-				// Test if the candidate vertex attribute set is unique, i.e., has this vertex attribute set been previously found in the Wavefront .obj file and stored in array variable OurVertices?
-				// This is done to avoid storing duplicate (non-unique) sets of vertex attributes in array variable OurVertices.
+				// Test if the candidate vertex attribute set is unique, i.e., has this vertex attribute set been previously found in the Wavefront .obj file and stored in dynamic array variable OurVertices?
+				// This is done to avoid storing duplicate (non-unique) sets of vertex attributes in dynamic array variable OurVertices.
 				//
-				// The uniqueness of a given candidate vertex attribute set can be determined directly by comparing a candidate vertex attribute set with existing vertex attribute sets in the array variable OurVertices, or by whether the associated face element triplet is unique.
+				// The uniqueness of a given candidate vertex attribute set can be determined directly by comparing a candidate vertex attribute set with existing vertex attribute sets in the dynamic array variable OurVertices, or by whether the associated face element triplet is unique.
 				// This is possible because although all geometric vertices are unique, and all vertex texture coordinates are unique, and all vertex normal vertices are unique in a Wavefront .obj file, a combination (set) of these three vertex attributes can be non-unique.
 				// (If geometric vertices could be non-unique, or vertex texture coordinates could be non-unique, or vertex normal vertices could be non-unique, then two face element triplets comprised of different indices might mistakenly appear to be different but could still point to an identical (non-unique) vertex attribute set)
 				// In this program, the uniqueness of the candidate vertex attribute set is determined using an unordered_map keyed by a packed face element triplet value (struct WideIndexKey). The map hashes that key internally to locate a bucket, then compares the candidate key with existing keys in that bucket to determine whether the candidate key is unique.
 				//
 				// Adjust the drawing order of triangle vertices in the current face element statement from counter-clockwise (Wavefront .obj file format) to clockwise (DirectX format).
-				// When rendering an object with DirectX, the drawing order of the vertices (each defined by a vertex attribute set) that are stored in each element of array variable OurVertices is determined by the values of the sequential elements of array variable OurIndices.
-				// The values of these elements are the indices of array variable OurVertices, which would also be sequential, were it not for,
-				// - The need to avoid storing duplicate (non-unique) sets of vertex attributes in array variable OurVertices as discussed above.
+				// When rendering an object with DirectX, the drawing order of the vertices (each defined by a vertex attribute set) that are stored in each element of dynamic array variable OurVertices is determined by the values of the sequential elements of dynamic array variable OurIndices.
+				// The values of these elements are the indices of dynamic array variable OurVertices, which would also be sequential, were it not for,
+				// - The need to avoid storing duplicate (non-unique) sets of vertex attributes in dynamic array variable OurVertices as discussed above.
 				// - The need to adjust the drawing order from counter-clockwise (Wavefront .obj file format) to clockwise (DirectX format).
-				//   Adjusting the drawing order can be done by reversing the order of processing the second and third vertex attribute set of each triangle's three vertices, which is equivalent to changing the order by which the elements of array variable OurVertices are referenced by the elements of array variable OurIndices:
+				//   Adjusting the drawing order can be done by reversing the order of processing the second and third vertex attribute set of each triangle's three vertices, which is equivalent to changing the order by which the elements of dynamic array variable OurVertices are referenced by the elements of dynamic array variable OurIndices:
 				//   - OurVertices[OurVerticesi] is OurVertices[OurIndices[OurIndicesi]], where instead of OurIndices[OurIndicesi] = 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 etc. the drawing order is reversed by reordering OurIndices[OurIndicesi] = 0, 2, 1, 3, 5, 4, 6, 8, 7, 9, 11, 10, etc. (This is done in this program)
-				//   - Alternatively, the elements of array variable OurVertices could be reordered while keeping the elements of array variable OurIndices[OurIndicesi] = 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 etc. (This is not done in this program)
-				// At this point in this program, OurIndicesi is the index of the last of 3 new elements of array variable OurIndices.
+				//   - Alternatively, the elements of dynamic array variable OurVertices could be reordered while keeping the elements of dynamic array variable OurIndices[OurIndicesi] = 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 etc. (This is not done in this program)
+				// At this point in this program, OurIndicesi is the index of the last of 3 new elements of dynamic array variable OurIndices.
 				// Variable VertexDrawOrderAdjust is used to reverse the order of processing the second and third vertex attribute set of each triangle's three vertices.
-				// Index [OurIndicesi - VertexDrawOrderAdjust] in OurIndices[OurIndicesi - VertexDrawOrderAdjust] calculates the adjusted index of array variable OurIndices that is used to store the index of array variable OurVertices. During rendering, the GPU processes the elements of array variable OurIndices (as the index buffer) sequentially, thereby referencing the elements of array variable OurVertices in the adjusted order, and drawing triangle vertices in clockwise (DirectX format) rather than counter-clockwise (Wavefront .obj file format) order.
+				// Index [OurIndicesi - VertexDrawOrderAdjust] in OurIndices[OurIndicesi - VertexDrawOrderAdjust] calculates the adjusted index of dynamic array variable OurIndices that is used to store the index of dynamic array variable OurVertices. During rendering, the GPU processes the elements of dynamic array variable OurIndices (as the index buffer) sequentially, thereby referencing the elements of dynamic array variable OurVertices in the adjusted order, and drawing triangle vertices in clockwise (DirectX format) rather than counter-clockwise (Wavefront .obj file format) order.
                 // A ternary conditional expression, i.e., (condition) ? (value_if_true) : (value_if_false) is used to calculate the value of variable VertexDrawOrderAdjust.
 				// In the three iterations of this "for i loop" VertexDrawOrderAdjust = (i == 0) ? 2 : (i - 1) successively evaluates to:                                2,           0 (= 1 - 1), 1 (= 2 - 1).
 				// Before each entry to this "for i loop" index variable OurIndicesi is incremented by 3 to become 2, 5, 8, etc.
-				// Therefore, in the first entry to this "for i loop" (OurIndicesi = 2) its three iterations adjust the indices of array variable OurIndices to 0 (= 2 - 2), 2 (= 2 - 0), 1 (= 2 - 1).
+				// Therefore, in the first entry to this "for i loop" (OurIndicesi = 2) its three iterations adjust the indices of dynamic array variable OurIndices to 0 (= 2 - 2), 2 (= 2 - 0), 1 (= 2 - 1).
 				int VertexDrawOrderAdjust = (i == 0) ? 2 : (i - 1);
 				//
 				// Determine the uniqueness of the candidate vertex attribute set.
@@ -472,16 +471,16 @@ static int objParser(const string& objFilename)
 					// Therefore, the associated index of an existing vertex attribute set in variable OurVertices is available to be retrieved.
 					// Because the associative container stores key/value pairs, 'first' (the term referencing the first stored value in the pair) is the key and 'second' (the term referencing the second stored value in the pair) is the associated index of the existing vertex attribute set in variable OurVertices.
 					// Assigning it->second to a variable copies the associated index of the existing vertex attribute set in variable OurVertices.
-					// The element of array variable OurIndices is adjusted by VertexDrawOrderAdjust to adjust the drawing order of triangle vertices from counter-clockwise (Wavefront .obj file format) to clockwise (DirectX format).
-     				OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].OurIndices[OurIndicesi - VertexDrawOrderAdjust] = it->second;	// The index of the existing vertex attribute set in variable OurVertices is assigned to the element of array variable OurIndices.
+					// The element of dynamic array variable OurIndices is adjusted by VertexDrawOrderAdjust to adjust the drawing order of triangle vertices from counter-clockwise (Wavefront .obj file format) to clockwise (DirectX format).
+     				OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].OurIndices[OurIndicesi - VertexDrawOrderAdjust] = it->second;	// The index of the existing vertex attribute set in variable OurVertices is assigned to the element of dynamic array variable OurIndices.
 				}
 				else
 				{
-					// The candidate vertex attribute set is unique, so a new vertex attribute set is assembled and stored in array variable OurVertices.
+					// The candidate vertex attribute set is unique, so a new vertex attribute set is assembled and stored in dynamic array variable OurVertices.
 					//
-					// Add a new element of array variable OurVertices, and assign the candidate vertex attribute set to it.
+					// Add a new element of dynamic array variable OurVertices, and assign the candidate vertex attribute set to it.
 					OurObjects[OurObjectsi].OurVertices.emplace_back();													// Add a new element to dynamic array variable OurVertices. This is the only OurVertices.emplace_back() statement, executed once for each unique vertex attribute set in all face element statements.
-					OurVerticesi++;																						// Update the index variable OurVerticesi of array variable OurVertices[OurVerticesi].
+					OurVerticesi++;																						// Update the index variable OurVerticesi of dynamic array variable OurVertices[OurVerticesi].
 
 					// As the candidate vertex attribute set is unique, its associated key/value pair does not exist in the map and is added to the map.
 					// If the same candidate vertex attribute set is encountered again in a subsequent face element triplet, it will be recognized as non-unique and the existing vertex attribute set in variable OurVertices will be used instead of creating a new one.
@@ -499,8 +498,8 @@ static int objParser(const string& objFilename)
 					OurObjects[OurObjectsi].OurVertices[OurVerticesi].VertexNormalVector.y =	  vn[fvn].y;
 					OurObjects[OurObjectsi].OurVertices[OurVerticesi].VertexNormalVector.z =	  vn[fvn].z * -1.0f;	// Invert the vertex normal vector's Z coordinate,		to adjust it from the Wavefront .obj file format to the DirectX format.
 
-					// One of the three new elements of array variable OurIndices is assigned the index (the value of variable OurVerticesi) of the element of array variable OurVertices[OurVerticesi] which contains the new vertex attribute set stored in array variable OurVertices.
-					OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].OurIndices[OurIndicesi - VertexDrawOrderAdjust] = OurVerticesi;	// The element of array variable OurIndices is adjusted by VertexDrawOrderAdjust to adjust the drawing order of triangle vertices from counter-clockwise (Wavefront .obj file format) to clockwise (DirectX format).
+					// One of the three new elements of dynamic array variable OurIndices is assigned the index (the value of variable OurVerticesi) of the element of dynamic array variable OurVertices[OurVerticesi] which contains the new vertex attribute set stored in dynamic array variable OurVertices.
+					OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].OurIndices[OurIndicesi - VertexDrawOrderAdjust] = OurVerticesi;	// The element of dynamic array variable OurIndices is adjusted by VertexDrawOrderAdjust to adjust the drawing order of triangle vertices from counter-clockwise (Wavefront .obj file format) to clockwise (DirectX format).
 				}
 				// *TEST* The following two lines must be placed inside the loop that processes each submesh, after all indices for the current submesh have been added.
 				// For the current just-parsed submesh, reduce the capacity of the dynamic array variable to fit its current size, freeing any unused memory.
@@ -521,9 +520,9 @@ static int objParser(const string& objFilename)
 	// Close the Wavefront .obj file.
 	obj.close();
 
-	// Assign the total number of array elements in array variable OurVertices to the variable VertexAttributeSetsTotal.
+	// Assign the total number of array elements in dynamic array variable OurVertices to the variable VertexAttributeSetsTotal.
 	OurObjects[OurObjectsi].VertexAttributeSetsTotal = static_cast<int>(OurObjects[OurObjectsi].OurVertices.size());
-	// Assign the total number of array elements in array variable OurIndices to the variable IndicesTotal.
+	// Assign the total number of array elements in dynamic array variable OurIndices to the variable IndicesTotal.
 	OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].IndicesTotal = static_cast<int>(OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].OurIndices.size());
 
 	// Write a message to the diagnostic log file logging the deduplication ratio for the current object: (variable VertexAttributeSetsTotal / variable IndicesTotal)
@@ -547,7 +546,7 @@ static int objParser(const string& objFilename)
 
 // packWideIndexKey function: Definition
 //   This function builds the unordered_map key, variable "key".
-//   It supports deduplication of face element triplets to ensure only unique vertex attribute sets are added to array variable OurVertices when populating it.
+//   It supports deduplication of face element triplets to ensure only unique vertex attribute sets are added to dynamic array variable OurVertices when populating it.
 WideIndexKey packWideIndexKey(int fv,
 	int fvt,
 	int fvn)
@@ -562,7 +561,7 @@ WideIndexKey packWideIndexKey(int fv,
 
 // hashWideIndexKey function: Definition
 //   This key hash function is used by unordered_map to compute the hash of a key (variable "key") to select a bucket in which to store and find the key and its associated value.
-//   It supports deduplication of face element triplets to ensure only unique vertex attribute sets are added to array variable OurVertices when populating it.
+//   It supports deduplication of face element triplets to ensure only unique vertex attribute sets are added to dynamic array variable OurVertices when populating it.
 static std::size_t hashWideIndexKey(const WideIndexKey& k)
 {
 	std::size_t seed = 0, h;
@@ -575,7 +574,7 @@ static std::size_t hashWideIndexKey(const WideIndexKey& k)
 
 // wideIndexKeysEqual function: Definition
 //   This key-equality function is used by unordered_map to compare keys whenever the map needs to determine whether the search key (variable "key") matches any existing stored key in a bucket and to compare keys within a bucket to distinguish them.
-//   It supports deduplication of face element triplets to ensure only unique vertex attribute sets are added to array variable OurVertices when populating it.
+//   It supports deduplication of face element triplets to ensure only unique vertex attribute sets are added to dynamic array variable OurVertices when populating it.
 static bool wideIndexKeysEqual(const WideIndexKey& a,
 	const WideIndexKey& b)
 {
