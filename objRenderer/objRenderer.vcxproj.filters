@@ -49,4 +49,7 @@
     <ClCompile Include="objRenderer.cpp" />
     <ClCompile Include="objFileProcessor.cpp" />
   </ItemGroup>
+  <ItemGroup>
+    <Object Include="Text.Blender-Cube.obj" />
+  </ItemGroup>
 </Project>

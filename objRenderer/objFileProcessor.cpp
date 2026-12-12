@@ -144,11 +144,19 @@ static int objParser(const string& objFilename)
 	int OurVerticesi = -1;									// The index variable OurVerticesi	of dynamic array variable OurObjects[OurObjectsi].OurVertices[OurVerticesi].
 	int OurIndicesi = -1;									// The index variable OurIndicesi	of dynamic array variable OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].OurIndices[OurIndicesi].
 
-	// Declare variables used to parse the Wavefront .obj files and Material Template Library .mtl files.
-	//
-	// Variable to keep track of which types of statement have been found while parsing the Wavefront .obj file.
+	// Declare variables used to parse the statements of the Wavefront .obj file and the Material Template Library .mtl file.
+	//   lineStream.str(stringtext) replaces the input string stream’s underlying text with data from variable stringtext and resets its read position to the beginning of the input string stream.
+	//   lineStream.clear() is needed if a prior lineStream.str(stringtext) may have set error-state flags, for example, by extracting tokens from the input string stream until none remain. It resets the input string stream’s state flags to goodbit by default, clearing error-state flags such as eofbit, failbit, and badbit.
+	string stringtext;										// Holds one statement of the input file stream object representing the current file.
+	istringstream lineStream;								// Input string stream object lineStream of class istringstream supports parsing a statement using the >> operator, which extracts formatted data from the input string stream.
+	string type;											// Variable "type" contains the file statement type, i.e., the first delimited string from variable stringtext.
+
+	// Declare variables to keep track of which types of statement have been found while parsing the Wavefront .obj file.
 	int FileStatementsFound = 0;							// Bitmask (hex 0x0000) to indicate when certain statements have been found.
+	bool mtllibFilesParsed = false;							// Set a flag to indicate new material descriptions found in all Material Template Library .mtl files have not been parsed.
 	bool faceElementExpected = false;						// Flag that, when true, indicates at least one face element statement is expected to follow a previously found use material statement. Use material statements, without at least one following face element statement, are unused and therefore unexpected.
+
+	// Declare intermediate dynamic array variables to temporarily store parsed values.
 	//
 	// Intermediate dynamic array variable to temporarily store all of the material library statements' Material Template Library .mtl filenames found in the Wavefront .obj file.
 	//   Each element of dynamic array variable mtllib contains a Material Template Library .mtl filename.
@@ -202,12 +210,6 @@ static int objParser(const string& objFilename)
 		hashWideIndexKey,									// Key hash function.
 		wideIndexKeysEqual);								// key-equality function.
 
-	// Declare variables used to parse the current statement of the Wavefront .obj file and the Material Template Library .mtl file.
-	//   These variables are reused for each statement parsed and consequently, after reading a new line from a file, variable stringtext's content is implicitly replaced by getline() while variable lineStream and variable "type" are explicitly reset.
-	string stringtext;										// Holds one statement of the input file stream object representing the current file.
-	istringstream lineStream;								// Input stream object lineStream of class istringstream supports parsing the current statement of the current file using the >> operator, which extracts formatted data from the object lineStream.
-	string type;											// Variable "type" contains the file statement type, i.e., the first word of the statement.
-
 	// Define and open the input file stream object (variable obj) representing the Wavefront .obj file, specified by variable objFilename, (ios::in opens for input). The ifstream constructor opens the file; no separate obj.open() call is needed.
 	ifstream obj(objFilename, ios::in);
 	// Check whether the Wavefront .obj file opened successfully. (!obj), (!obj.is_open()), and (obj.fail()) all indicate an error opening the file.
@@ -227,15 +229,12 @@ static int objParser(const string& objFilename)
 	OurObjects[OurObjectsi].OurSubMeshes.emplace_back();	// Add a new element to the dynamic array variable OurSubMeshes.
 
 	// Parse the Wavefront .obj file.
-	bool mtllibFilesParsed = false;							// Set a flag to indicate new material descriptions found in all Material Template Library .mtl files have not been parsed.
 	while (getline(obj, stringtext))						// Read an entire statement, from the input file stream object obj, into the string variable stringtext. When getline fails, usually at EOF, the while loop ends.
 	{
-		// Reset variables before parsing the current statement of the Wavefront .obj file.
-		lineStream.clear();									// Clear the stream state flags of the input stream object lineStream, which is set by a previous extraction operation.
-		lineStream.str(stringtext);							// Input stream object lineStream of class istringstream replaces the stream’s contents and supports parsing the current statement of the file using the >> operator, which extracts formatted data from the object lineStream.
-		type.clear();										// Clear the contents of the string variable "type", which is set by a previous extraction operation.
+		lineStream.clear();									// Resets the input string stream’s state flags to goodbit by default, clearing error-state flags such as eofbit, failbit, and badbit.
+		lineStream.str(stringtext);							// Replaces the input string stream’s underlying text with data from variable stringtext and resets its read position to the beginning of the input string stream.
 
-		lineStream >> type;									// The >> operator extracts the next value from the lineStream input stream object and stores it in the variable "type". Here, the next value is the first word of the statement, which indicates the type of the statement.
+		lineStream >> type;									// The >> operator extracts the next delimited string from the input string stream and stores it in the variable "type", which indicates the type of the statement.
 		if (type == "mtllib")
 		{
 			// The statement read is a material library statement.
@@ -250,12 +249,14 @@ static int objParser(const string& objFilename)
 				return 3;
 			}
 
+			// Prime the first element of dynamic array variable mtllib for parsing..
+			mtllib.emplace_back();							// Add a new element to dynamic array variable mtllib.
+			mtllibi++;										// Increment the material library index.
 			// Parse the material library statement and store the Material Template Library .mtl filenames in dynamic array variable mtllib.
 			// The material library statement may contain multiple Material Template Library .mtl filenames, separated by spaces.
-			string mtllibFilename;							// Variable mtllibFilename contains the next Material Template Library .mtl filename specified in the material library statement.
-			while (lineStream >> mtllibFilename)			// The >> operator extracts the next value from the lineStream input stream object and stores it in the variable mtllibFilename, ending the loop when there are no more values to extract.
+			while (lineStream >> mtllib[mtllibi])			// The >> operator extracts the next delimited string from the input string stream and stores it in the dynamic array variable mtllib, ending the loop when there are no more values to extract.
 			{
-				mtllib.emplace_back(mtllibFilename);		// Add a new element to dynamic array variable mtllib and store the next Material Template Library .mtl filename in it.
+				mtllib.emplace_back();						// Add a new element to dynamic array variable mtllib.
 				mtllibi++;									// Increment the material library index.
 			}
 		} else if (type == "usemtl")
@@ -278,10 +279,9 @@ static int objParser(const string& objFilename)
 			//  *TEST* OurSubMeshesi must be initialized to -1 If this program is         processing use material statements and there are at least one.
 			// Parse the use material statement and store the material description name in dynamic array variable usemtl.
 			//   Start a new submesh.
-			string usemtlDescName;							// Variable usemtlDescName contains the material description name specified in the use material statement.
-			lineStream >> usemtlDescName;					// The >> operator extracts the next value from the lineStream input stream object and stores it in the variable usemtlDescName.
-			usemtl.emplace_back(usemtlDescName);			// Add a new element to dynamic array variable usemtl and store the next material description name in it.
+			usemtl.emplace_back();							// Add a new element to dynamic array variable usemtl.
 			OurSubMeshesi++;								// Increment the submesh index.
+			lineStream >> usemtl[OurSubMeshesi];			// The >> operator extracts the next delimited string from the input string stream and stores it in the dynamic array variable usemtl.
 
 			// All material library statements in the Wavefront .obj file should have been parsed and the associated Material Template Library .mtl filenames have been stored in dynamic array variable mtllib.
 			// In the event another material library statement is found after the current use material statement, the Wavefront .obj file is malformed and the objParser function will terminate with an error return value.
@@ -307,29 +307,25 @@ static int objParser(const string& objFilename)
 					// Parse the Material Template Library .mtl file.
 					while (getline(mtl, stringtext))		// Read an entire statement, from the input file stream object mtl, into the string variable stringtext. When getline fails, usually at EOF, the while loop ends.
 					{
-						// Reset variables before parsing the current statement of the Material Template Library .mtl file.
-						lineStream.clear();					// Clear the stream state flags of the input stream object lineStream, which is set by a previous extraction operation.
-						lineStream.str(stringtext);			// Input stream object lineStream of class istringstream replaces the stream’s contents and supports parsing the current statement of the file using the >> operator, which extracts formatted data from the object lineStream.
-						type.clear();						// Clear the contents of the string variable "type", which is set by a previous extraction operation.
+						lineStream.clear();					// Resets the input string stream’s state flags to goodbit by default, clearing error-state flags such as eofbit, failbit, and badbit.
+						lineStream.str(stringtext);			// Replaces the input string stream’s underlying text with data from variable stringtext and resets its read position to the beginning of the input string stream.
 
-						lineStream >> type;					// The >> operator extracts the next value from the lineStream input stream object and stores it in the variable "type". Here, the next value is the first word of the statement, which indicates the type of the statement.
+						lineStream >> type;					// The >> operator extracts the next delimited string from the input string stream and stores it in the variable "type", which indicates the type of the statement.
 						if (type == "newmtl")
 						{
 							// The statement read is a new material statement.
 							FileStatementsFound |= 0x0010;	// Set a flag to indicate a new material statement has been found.
 
-							// Check for a malformed Material Template Library .mtl file is not needed:
+							// Checking for a malformed Material Template Library .mtl file is not needed:
 							// A new material statement can appear multiple times in a Material Template Library .mtl file. Consequently, 
 							//   Each new material statement can be followed by zero or more map statements.
 							//   Each new material statement can be preceded by zero or more map statements, which are associated with the previous new material statement.
 
 							// Parse the new material statement and store the material description name in dynamic array variable materialDesc.
 							// *TEST* materialDesc is a placeholder that likely should be replaced by an unordered_map to improve performance.
-							string newmtlDescName;			// Variable newmtlDescName contains the new material description name specified in the new material statement.
-							lineStream >> newmtlDescName;	// The >> operator extracts the next value from the lineStream input stream object and stores it in the variable newmtlDescName.
 							materialDesc.emplace_back();	// Add a new element to dynamic array variable materialDesc.
 							materialDesci++;				// Increment the material description index.
-							materialDesc[materialDesci].newmtl = newmtlDescName;	// Store the new material description name in the new element of dynamic array variable materialDesc.
+							lineStream >> materialDesc[materialDesci].newmtl;	// The >> operator extracts the next delimited string from the input string stream and stores it in the dynamic array variable materialDesc[materialDesci].newmtl.
 						}
 						else if (type == "map_Kd")
 						{
@@ -344,11 +340,8 @@ static int objParser(const string& objFilename)
 								return 6;
 							}
 
-							//string map_KdFilename;			// Variable map_KdFilename contains the texture image filename specified in the diffuse color texture map statement.
-							//lineStream >> map_KdFilename;	// The >> operator extracts the next value from the lineStream input stream object and stores it in the variable map_KdFilename.
-							//materialDesc[materialDesci].map_Kd = map_KdFilename;	// Store the texture image filename in the new element of dynamic array variable materialDesc.
 							//*HERE*
-							lineStream >> materialDesc[materialDesci].map_Kd;// The >> operator extracts the next value from the lineStream input stream object and stores it in the variable materialDesc[materialDesci].map_Kd.
+							lineStream >> materialDesc[materialDesci].map_Kd;	// The >> operator extracts the next delimited string from the input string stream and stores it in the dynamic array variable materialDesc[materialDesci].map_Kd.
 						}
 					}
 				}
@@ -360,19 +353,19 @@ static int objParser(const string& objFilename)
 			// The statement read is a geometric vertex statement. Parse and store it in dynamic array variable v.
 			v.emplace_back();								// Add a new element to dynamic array variable v.
 			vi++;											// Increment the geometric vertex index.
-			lineStream >> v[vi].x >> v[vi].y >> v[vi].z;	// The >> operator extracts the next three values from the lineStream input stream object and stores them in the dynamic array variables v[vi].x, then v[vi].y, then v[vi].z.
+			lineStream >> v[vi].x >> v[vi].y >> v[vi].z;	// The >> operator extracts the next three delimited strings from the input string stream and stores them in the dynamic array variables v[vi].x, then v[vi].y, then v[vi].z.
 		} else if (type == "vt")
 		{
 			// The statement read is a vertex texture coordinate statement. Parse and store it in dynamic array variable vt.
 			vt.emplace_back();								// Add a new element to dynamic array variable vt.
 			vti++;											// Increment the vertex texture coordinate index.
-			lineStream >> vt[vti].x >> vt[vti].y;			// The >> operator extracts the next two values from the lineStream input stream object and stores them in the dynamic array variables vt[vti].x, then vt[vti].y.
+			lineStream >> vt[vti].x >> vt[vti].y;			// The >> operator extracts the next two delimited strings from the input string stream and stores them in the dynamic array variables vt[vti].x, then vt[vti].y.
 		} else if (type == "vn")
 		{
 			// The statement read is a vertex normal vector statement. Parse and store it in dynamic array variable vn.
 			vn.emplace_back();								// Add a new element to dynamic array variable vn.
 			vni++;											// Increment the vertex normal vector index.
-			lineStream >> vn[vni].x >> vn[vni].y >> vn[vni].z;	// The >> operator extracts the next three values from the lineStream input stream object and stores them in the dynamic array variables vn[vni].x, then vn[vni].y, then vn[vni].z.
+			lineStream >> vn[vni].x >> vn[vni].y >> vn[vni].z;	// The >> operator extracts the next three delimited strings from the input string stream and stores them in the dynamic array variables vn[vni].x, then vn[vni].y, then vn[vni].z.
 		} else if (type == "f")
 		{
 			// The statement read is a face element statement, therefore all vertex attribute statements and all material statements in the Wavefront .obj file have been parsed and stored. Begin populating the dynamic dynamic array variable OurObjects.
@@ -428,7 +421,7 @@ static int objParser(const string& objFilename)
 			for (int i = 0; i <= 2; i++)																														// Parse each of the three triplets.
 			{
 				// Parse the current triplet (v/vt/vn) in the face element statement, storing the face element vertex attribute indices.
-				lineStream >> fv >> slash >> fvt >> slash >> fvn;																								// The >> operator extracts the next three values, delimited by the slash character ('/'), from the lineStream input stream object and stores them in the variables fv, then fvt, then fvn.
+				lineStream >> fv >> slash >> fvt >> slash >> fvn;																								// The >> operator extracts the next three delimited strings, separated by the slash character ('/'), from the input string stream and stores them in the variables fv, then fvt, then fvn.
 
 				// Decrement the face element vertex attribute indices by 1 to adjust them from the Wavefront .obj file format to the C++ standard, which uses 0 as the first index.
 				// The face element vertex attribute indices are decremented by 1 because in C++ index variables vi, vti, and vni of the vertex attribute dynamic array variables v[vi], vt[vti], and vn[vni] index from 0, while the Wavefront .obj file format indices index from 1.
