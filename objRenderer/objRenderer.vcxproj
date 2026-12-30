@@ -138,7 +138,7 @@
   </ItemGroup>
   <ItemGroup>
     <Image Include="150-IMG-20251030-WA0001.png" />
-    <Image Include="Wood.png" />
+    <Image Include="Texture.default.png" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="resource.rc" />
@@ -175,7 +175,9 @@
     <Text Include="Wavefront .obj file repository\#read-only set on all files.txt" />
   </ItemGroup>
   <ItemGroup>
-    <Object Include="Text.Blender-Cube.obj" />
+    <None Include="Wavefront .obj file repository\Text.Blender-Cube (w bounds error).obj">
+      <FileType>Document</FileType>
+    </None>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

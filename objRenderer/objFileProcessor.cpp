@@ -21,7 +21,8 @@
 // Using declarations are preferred to using directives.
 // Using declarations and directives must appear after their respective header file includes.
 // Consider grouping using statements into a namespace if they're used across multiple files.
-using std::string;											// String class. The string class is a sequence container that encapsulates dynamic size strings.
+using std::string;											// String	   class. The string  class is a sequence container that encapsulates dynamic size		strings.
+// *TEST* "using std::wstring;" is Not needed: (Remove this line and reformat "using std::string" comment above): using std::wstring;											// Wide string class. The wstring class is a sequence container that encapsulates dynamic size wide strings.
 using std::istringstream;									// Input string stream class. The istringstream class is used to read information from strings.
 using std::vector;											// Vector container class. The vector class is a sequence container that encapsulates dynamic size arrays.
 using std::unordered_map;									// Unordered map container class. The unordered_map class is a hash table-based associative container that stores key-value pairs with unique keys.
@@ -107,7 +108,7 @@ int objFileFinder(void)
 
 			// Attempt to parse one 3D object's descriptive information from the candidate Wavefront .obj file and use it to define the variables needed to render the 3D object.
 			//   Call the objParser function and test whether its return value is zero, indicating success.
-			if (int objParserRC = objParser(entry.path().filename().string()); objParserRC != 0)	// If the objParser function unsuccessfully parsed the Wavefront .obj file or Material Template Library .mtl file, then:
+			if (int objParserRC = objParser(entry.path().filename().string()); objParserRC != 0)	// If the objParser function unsuccessfully parsed the Wavefront .obj file or any related Material Template Library .mtl file, then:
 			{
 				// Terminate the objFileFinder function and return to the calling function with a return value indicating an error.
 				return objParserRC;
@@ -116,7 +117,7 @@ int objFileFinder(void)
 			// The objParser function successfully parsed one Wavefront .obj file. Examine the next file in the current directory.
 		}
 	}
-	// Either all Wavefront .obj files and Material Template Library .mtl files were successfully parsed or no Wavefront .obj files were found in the current directory.
+	// Either all Wavefront .obj files and any related Material Template Library .mtl files were successfully parsed or no Wavefront .obj files were found in the current directory.
 
 	// Check if no Wavefront .obj files were found.
 	if (OurObjects.empty())									// If variable OurObjects is empty indicating no Wavefront .obj files were found, then:
@@ -126,59 +127,37 @@ int objFileFinder(void)
 		// Terminate the objFileFinder function and return to the calling function with a return value indicating an error.
 		return 1;
 	}
-	// All Wavefront .obj files and Material Template Library .mtl files were successfully parsed.
+	// All Wavefront .obj files and any related Material Template Library .mtl files were successfully parsed.
 
 	return 0;												// Terminate the objFileFinder function and return to the calling function with a return value indicating success.
 	// End: objFileFinder function
 }
 
 // objParser function: Definition
-//   This function opens, reads, and parses one Wavefront .obj file, specified by variable objFilename, to define the variables needed to render the 3D object specified in the file.
+//   This function opens, reads, and parses one Wavefront .obj file, specified by variable objFilename, and any related Material Template Library .mtl files to define the variables needed to render the 3D object specified in the file.
 //   It is called by the objFileFinder function, and runs one time for each Wavefront .obj file found by the objFileFinder function.
 static int objParser(const string& objFilename)
 {
 	// Declare index variables of dynamic array variable OurObjects.
-	//  *TEST* Processing will change when parsing multiple submeshes is supported in a single Wavefront .obj file.
-	//  *TEST* OurSubMeshesi must be initialized to 0 if there is only one submesh in the Wavefront .obj file (0 or 1 use material statements), and incremented for each new submesh in the Wavefront .obj file.
-	int OurSubMeshesi = 0;									// The index variable OurSubMeshesi	of dynamic array variable OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].
+	int OurSubMeshesi = -1;									// The index variable OurSubMeshesi	of dynamic array variable OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].
 	int OurVerticesi = -1;									// The index variable OurVerticesi	of dynamic array variable OurObjects[OurObjectsi].OurVertices[OurVerticesi].
 	int OurIndicesi = -1;									// The index variable OurIndicesi	of dynamic array variable OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].OurIndices[OurIndicesi].
 
-	// Declare variables used to parse the statements of the Wavefront .obj file and the Material Template Library .mtl file.
+	// Declare variables to parse the statements of a Wavefront .obj file and any related Material Template Library .mtl files.
 	//   lineStream.str(stringtext) replaces the input string stream’s underlying text with data from variable stringtext and resets its read position to the beginning of the input string stream.
 	//   lineStream.clear() is needed if a prior lineStream.str(stringtext) may have set error-state flags, for example, by extracting tokens from the input string stream until none remain. It resets the input string stream’s state flags to goodbit by default, clearing error-state flags such as eofbit, failbit, and badbit.
 	string stringtext;										// Holds one statement of the input file stream object representing the current file.
 	istringstream lineStream;								// Input string stream object lineStream of class istringstream supports parsing a statement using the >> operator, which extracts formatted data from the input string stream.
 	string type;											// Variable "type" contains the file statement type, i.e., the first delimited string from variable stringtext.
 
-	// Declare variables to keep track of which types of statement have been found while parsing the Wavefront .obj file.
+	// Declare variables to keep track of which types of statement have been found while parsing the Wavefront .obj file and any related Material Template Library .mtl files.
 	int FileStatementsFound = 0;							// Bitmask (hex 0x0000) to indicate when certain statements have been found.
-	bool mtllibFilesParsed = false;							// Set a flag to indicate new material descriptions found in all Material Template Library .mtl files have not been parsed.
-	bool faceElementExpected = false;						// Flag that, when true, indicates at least one face element statement is expected to follow a previously found use material statement. Use material statements, without at least one following face element statement, are unused and therefore unexpected.
+	bool mtllibFilesParsed = false;							// Flag that, when true, indicates all Material Template Library .mtl files have been parsed.
+	bool faceElementExpected = false;						// Flag that, when true, indicates at least one face element statement is expected to follow a previously found use material statement in a Wavefront .obj file. Use material statements, without at least one following face element statement, are unused and therefore unexpected.
 
-	// Declare intermediate dynamic array variables to temporarily store parsed values.
+	// Vertex Attributes.
 	//
-	// Intermediate dynamic array variable to temporarily store all of the material library statements' Material Template Library .mtl filenames found in the Wavefront .obj file.
-	//   Each element of dynamic array variable mtllib contains a Material Template Library .mtl filename.
-	//   The dynamic array variable is indexed by variable mtllibi, initialized to -1.
-	vector<string> mtllib; int mtllibi = -1;
-	//
-	// Intermediate dynamic array variable to temporarily store all of the usemtl material description names found in the Wavefront .obj file.
-	//   Each element of dynamic array variable usemtl contains a material description name and is associated with a submesh.
-	//   The dynamic array variable is indexed by variable OurSubMeshesi.
-	vector<string> usemtl;
-	//
-	// Intermediate dynamic array variable to temporarily store all of the newmtl material descriptions found in all Material Template Library .mtl files.
-	//   Each element of dynamic array variable materialDesc contains a material description name and associated map_Kd texture image filename.
-	//   The dynamic array variable is indexed by variable materialDesci, initialized to -1.
-	//vector<string> newmtl; int newmtli = -1;
-	struct NEWMTL {											// Structure NEWMTL: contains a material description name and associated map_Kd texture image filename.
-		string newmtl;										// Material description name.
-		string map_Kd;										// Texture image filename.
-	};
-	vector<NEWMTL> materialDesc; int materialDesci = -1;	// The dynamic array of NEWMTL structures, with each array element containing the set of attributes of one named material description.
-	//
-	// Intermediate dynamic array variables to temporarily store all of the vertex attributes found in the Wavefront .obj file, in preparation for using these vertex attributes to populate dynamic array variable OurVertices:
+	// Variables to temporarily store all vertex attributes found in a Wavefront .obj file, in preparation for using these vertex attributes to populate dynamic array variable OurVertices:
 	//   Each dynamic array variable is a one-dimensional dynamic array of XMFLOAT3 structures,	where each array element (each structure) contains vertex attributes of a given type, v, vt, or vn, for one vertex.
 	//   v  is the dynamic array variable of XMFLOAT3 structures for geometric vertices,		where each structure					  contains three floating-point values (x, y, z).
 	//   vt is the dynamic array variable of XMFLOAT3 structures for vertex texture coordinates,where each structure					  contains two   floating-point values (x, y; usually named U, V in computer graphics).
@@ -187,12 +166,23 @@ static int objParser(const string& objFilename)
 	vector<DirectX::XMFLOAT3> v;  int vi = -1;				// Geometric vertices		  dynamic array variable, and index (v[vi]).
 	vector<DirectX::XMFLOAT2> vt; int vti = -1;				// Vertex texture coordinates dynamic array variable, and index (vt[vti]).
 	vector<DirectX::XMFLOAT3> vn; int vni = -1;				// Vertex normal vectors	  dynamic array variable, and index (vn[vni]).
-	//
 	// Declare the face element vertex attribute indices, and the slash character, of the current face element triplet (e.g., triplet v1/vt1/vn1) in the face element statement (f v1/vt1/vn1 v2/vt2/vn2 v3/vt3/vn3).
 	int fv;													// Geometric vertex index (v1, or v2, or v3).
 	int fvt;												// Vertex texture coordinate index (vt1, or vt2, or vt3).
 	int fvn;												// Vertex normal vector index (vn1, or vn2, or vn3).
 	char slash = '/';										// The slash character ('/') is a delimiter used to parse the face element.
+
+	// Material Attributes.
+	//
+	// Variables to temporarily store all material attributes of interest found in a Wavefront .obj file and any related Material Template Library .mtl files.
+	vector<string> mtllib; int mtllibi = -1;				// Dynamic array of Material Template Library .mtl filename, and index (mtllib[mtllibi]).
+	// Structure to store the new material descriptions found in any Material Template Library .mtl files.
+	struct NEWMTL {
+		string newmtl;										// Material description name.
+		string map_Kd;										// Texture image filename.
+	};
+	vector<NEWMTL> materialDesc; int materialDesci = -1;	// Dynamic array of NEWMTL structures, and index (materialDesc[materialDesci]).
+	vector<string> usemtl;									// Dynamic array of material description names (usemtl[OurSubMeshesi]).
 
 	// unordered_map placed inside function objParser supports per-object (per-Wavefront .obj file) deduplication of face element triplets to ensure only unique vertex attribute sets are added to dynamic array variable OurVertices when populating it.
 	// unordered_map placed globally				  would mix face element triplets from different objects that, in this program, do not share face element triplets nor vertex attribute sets, thereby causing rendering errors.
@@ -225,8 +215,6 @@ static int objParser(const string& objFilename)
 	// Prepare for the new object in the Wavefront .obj file.
 	OurObjects.emplace_back();								// Add a new element to the dynamic array variable OurObjects.
 	++OurObjectsi;											// Increment for each Wavefront .obj file.
-	// Prepare for the first submesh in the Wavefront .obj file. *TEST* Processing will change when parsing multiple submeshes is supported in a single Wavefront .obj file, e.g., increment OurSubMeshesi for each new submesh in the Wavefront .obj file (see "usemtl.emplace_back();" where OurSubMeshesi is currently incremented).
-	OurObjects[OurObjectsi].OurSubMeshes.emplace_back();	// Add a new element to the dynamic array variable OurSubMeshes.
 
 	// Parse the Wavefront .obj file.
 	while (getline(obj, stringtext))						// Read an entire statement, from the input file stream object obj, into the string variable stringtext. When getline fails, usually at EOF, the while loop ends.
@@ -263,7 +251,7 @@ static int objParser(const string& objFilename)
 		{
 			// The statement read is a use material statement.
 			FileStatementsFound |= 0x0100;					// Set a flag to indicate a use material statement has been found.
-			faceElementExpected = true;						// Set a flag indicating at least one face element statement is expected to follow the current use material statement.
+			faceElementExpected = true;						// Set a flag indicating at least one face element statement is expected to follow this use material statement.
 
 			// Check for a malformed Wavefront .obj file: A use material statement must appear after all material library statements and there must be at least one material library statement.
 			if (!(FileStatementsFound & 0x1000))			// If no material library statement was found before this use material statement the Wavefront .obj file is malformed, then:
@@ -274,20 +262,18 @@ static int objParser(const string& objFilename)
 				return 4;
 			}
 
-			//  *TEST* OurSubMeshesi must be initialized to  0 if this program is not yet processing use material statements or, 
-			//  *TEST* OurSubMeshesi must be initialized to  0 If this program is         processing use material statements but there none, or 
-			//  *TEST* OurSubMeshesi must be initialized to -1 If this program is         processing use material statements and there are at least one.
 			// Parse the use material statement and store the material description name in dynamic array variable usemtl.
 			//   Start a new submesh.
 			usemtl.emplace_back();							// Add a new element to dynamic array variable usemtl.
+			OurObjects[OurObjectsi].OurSubMeshes.emplace_back();	// Add a new element to the dynamic array variable OurSubMeshes.
 			OurSubMeshesi++;								// Increment the submesh index.
 			lineStream >> usemtl[OurSubMeshesi];			// The >> operator extracts the next delimited string from the input string stream and stores it in the dynamic array variable usemtl.
 
 			// All material library statements in the Wavefront .obj file should have been parsed and the associated Material Template Library .mtl filenames have been stored in dynamic array variable mtllib.
-			// In the event another material library statement is found after the current use material statement, the Wavefront .obj file is malformed and the objParser function will terminate with an error return value.
+			// In the event another material library statement is found after the a use material statement, the Wavefront .obj file is malformed and the objParser function will terminate with an error return value.
 
 			// Parse new material descriptions found in all Material Template Library .mtl files specified by material library statements in the current Wavefront .obj file.
-			//   This is performed once, when variable mtllibFilesParsed is false.
+			//   This is performed once, when variable mtllibFilesParsed is false, i.e., when Material Template Library .mtl files have not been parsed.
 			if (!mtllibFilesParsed)
 			{
 				for (const auto& mtlFilename : mtllib)		// This for statement is a range-based for loop that iterates over each Material Template Library .mtl filename specified in dynamic array variable mtllib.
@@ -332,7 +318,7 @@ static int objParser(const string& objFilename)
 							// The statement read is a map statement.
 
 							// Check for a malformed Material Template Library .mtl file: A new material statement must precede a map statement.
-							if (!(FileStatementsFound & 0x0010))	// If no new material statement was found before this map statement the Material Template Library .mtl file is malformed, then:
+							if (!(FileStatementsFound & 0x0010))				// If no new material statement was found before this map statement the Material Template Library .mtl file is malformed, then:
 							{
 								fileLog << "Error: Malformed Material Template Library .mtl file: A map statement appears before a corresponding new material statement."
 									<< '\n';
@@ -340,13 +326,33 @@ static int objParser(const string& objFilename)
 								return 6;
 							}
 
-							//*HERE*
 							lineStream >> materialDesc[materialDesci].map_Kd;	// The >> operator extracts the next delimited string from the input string stream and stores it in the dynamic array variable materialDesc[materialDesci].map_Kd.
 						}
 					}
 				}
-				// End of the for loop. All new material descriptions found in all Material Template Library .mtl files have been parsed.
-				mtllibFilesParsed = true;					// Set a flag to indicate all new material descriptions found in all Material Template Library .mtl files have been parsed.
+				mtllibFilesParsed = true;					// Set a flag to indicate all new material descriptions, if any, found in all Material Template Library .mtl files, if any,  have been parsed.
+			}
+			// All new material descriptions, if any, found in all Material Template Library .mtl files, if any, have been parsed.
+
+			// Assign to variable OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].OurTexture the map statement value, a texture image filename, indicated by the most recent (current) use material statement value, a material description name.
+			//   Use the most recent (current) use material statement value, a material description name, to find the matching new material statement value, a material description name, and its corresponding map statement value, a texture image filename.
+			//   Note variable OurSubMeshesi is the index of both the use material statement value (usemtl) and submeshes (OurSubMeshes) variables.
+			for (const auto& material : materialDesc)
+			{
+				if (material.newmtl == usemtl[OurSubMeshesi])
+				{
+					// The matching new material statement value for the current use material statement value has been found.
+					// Assign its corresponding map statement value to .OurTexture.
+					//
+					// Variable materialDesc.map_Kd stores a texture image filename that is assigned to variable .OurTexture.
+					// Variable materialDesc.map_Kd, a type std::string, cannot be directly assigned to variable .OurTexture, a type std::wstring.
+					// (The map_Kd value must be type std::string to store narrow-character strings read from files, while the .OurTexture value must be type std::wstring to store wide-character strings required for compatibility with DirectX texture loading functions like CreateWICTextureFromFile)
+					// Convert a type std::string to type std::wstring before assigning to .OurTexture by using the assign method with iterators from the beginning to the end of the std::string.
+					OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].OurTexture.assign(
+						material.map_Kd.begin(),
+						material.map_Kd.end());
+					break;
+				}
 			}
 		} else if (type == "v")
 		{
@@ -368,17 +374,32 @@ static int objParser(const string& objFilename)
 			lineStream >> vn[vni].x >> vn[vni].y >> vn[vni].z;	// The >> operator extracts the next three delimited strings from the input string stream and stores them in the dynamic array variables vn[vni].x, then vn[vni].y, then vn[vni].z.
 		} else if (type == "f")
 		{
-			// The statement read is a face element statement, therefore all vertex attribute statements and all material statements in the Wavefront .obj file have been parsed and stored. Begin populating the dynamic dynamic array variable OurObjects.
-			//   The current face element statement will be parsed to assemble a triangle's three vertex attribute sets, which are used to populate three elements of dynamic dynamic array variable OurVertices, while also populating three elements of dynamic array variable OurIndices with the indices of dynamic array variable OurVertices corresponding to the three vertex attribute sets.
-			//   *TEST* use material statements have been parsed and stored, and will be used to assign a texture image filename to the current submesh.
+			// The statement read is a face element statement, therefore all vertex attribute statements and all material statements in the Wavefront .obj file have been parsed and stored in temporary variables. Begin populating the dynamic array variable OurObjects.
+			//   The current face element statement will be parsed to assemble a triangle's three vertex attribute sets, which are used to populate three elements of dynamic array variable OurVertices, while also populating three elements of dynamic array variable OurIndices with the indices of dynamic array variable OurVertices corresponding to the three vertex attribute sets.
 
 			if (faceElementExpected)						// If at least one face element statement was expected to follow a previously found use material statement, then:
 			{
+				// The object contains at least one explicitly defined submesh, i.e., a submesh defined by a previously found use material statement.
+				//
+				// Clear this flag.
 				// At least one face element statement was expected to follow a previously found use material statement. The current face element statement satisfies that expectation. Therefore, clear this flag.
+				//   Clearing this flag prevents unnecessarily assigning the texture image filename multiple times within the submesh. 
+				//   Any subsequently found use material statement delimits a new submesh and will set this flag again.
 				// When the current Wavefront .obj file has been fully parsed, 
 				//   This flag will be false if all          use material statements are    followed by at least one face element statement. This is the expected   case, and indicates that all          use material statements are used.
-				//   This flag will be true  if at least one use material statement  is not followed by at least one face element statement. This is the unexpected case, and indicates that at least one use material statement is unused. This is not an error, but it results in logging a warning to the fileLog file.
+				//   This flag will be true  if at least one use material statement  is not followed by at least one face element statement. This is the unexpected case, and indicates that at least one use material statement is unused.
+				//     This is not a terminal error, but it results in logging a warning to the fileLog file.
 				faceElementExpected = false;				// Clear the flag indicating at least one face element statement is expected to follow a previously found use material statement.
+			}
+			else if (OurSubMeshesi == -1)					// If there was no previously found use material statement and no submesh has yet been allocated by the following code block, then:
+			{
+				// The object does not contain at least one explicitly defined submesh.
+				//
+				// No use material statement was found, therefore no submesh was allocated and no texture image file was specified (a default texture image file is used).
+				// Because all objects contain at least a single submesh it must be allocated now. However, only once for all face element statements in this single submesh, so only when index variable OurSubMeshesi has its initial value of -1.
+				// *TEST* As no texture image file was specified, consider assigning a default one here.
+				OurObjects[OurObjectsi].OurSubMeshes.emplace_back();// Add a new element to the dynamic array variable OurSubMeshes.
+				OurSubMeshesi++;									// Increment the index of dynamic array variable OurSubMeshes to 0 to match the following addition of a new element. This also prevents further submesh allocations.
 			}
 
 			// This program requires that all three types of vertex attribute statements be specified in the Wavefront .obj file.

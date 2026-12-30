@@ -104,6 +104,8 @@ ComPtr<ID3D11InputLayout> pLayout;							// Smart pointer to the input-layout in
 ComPtr<ID3D11VertexShader> pVS;								// Smart pointer to the vertex shader interface.		A vertex shader interface manages an executable program (a vertex shader) that controls the vertex shader stage of the graphics pipeline.
 ComPtr<ID3D11PixelShader> pPS;								// Smart pointer to the pixel shader interface.			A pixel  shader interface manages an executable program (a pixel shader)  that controls the pixel shader stage of the graphics pipeline.
 
+ComPtr<ID3D11ShaderResourceView> pTextureView;				// Smart pointer to a shader resource view interface.	A shader resource view interface specifies the subresource a shader can access during rendering. In this case the texture image.
+
 // DirectX Interface Declarations: Direct2D
 ComPtr<ID2D1Factory> pD2DFactory;							// Smart pointer to a factory interface.				The ID2D1Factory interface is the starting point for using Direct2D; it's what you use to create other Direct2D resources that you can use to draw or describe shapes.
 ComPtr<IDXGISurface> pDxgiSurface;							// Smart pointer to a surface interface.				The IDXGISurface interface implements methods for image-data objects. An image-data object is a 2D section of memory, commonly called a surface.
@@ -1125,7 +1127,7 @@ static void InitPipeline(void)
 //
 //       3. Create the next pointer to the index buffer interface (variable pIBuffer) and assign values to it from array variable OurIndices.
 //
-//       4. Create the next pointer to the shader resource view interface for a texture image (variable pTextureView) and assign values to the texture image from an image file.
+//       4. Create a texture resource and its shader resource view interface from a texture image file and store the shader resource view interface in variable pTextureView.
 static int InitGraphics(void)
 {
 	// Declare the texture image switch.
@@ -1233,21 +1235,22 @@ static int InitGraphics(void)
 			// End: 3. Create the next pointer to the index buffer interface (variable pIBuffer) and assign values to it from array variable OurIndices.
 
 			//***
-			// 4. Create the next pointer to the shader resource view interface for a texture image (variable pTextureView) and assign values to the texture image from an image file.
+			// 4. Create a texture resource and its shader resource view interface from a texture image file and store the shader resource view interface in variable pTextureView.
 			//***
 
 			// DirectX::CreateWICTextureFromFile function:
-			//   Loads a Windows Imaging Component (WIC)-supported bitmap file from disk, creates a Direct3D 11 resource from it, and optionally a Direct3D 11 shader resource view.
-			// *TEST*
-			const wchar_t* textureImageFilename = L"Wood.png";
+			//   Loads a Windows Imaging Component (WIC)-supported texture image file from disk and optionally returns its Direct3D 11 resource and shader resource view.
+			//   Expects a type const wchar_t* as its 2nd parameter to supply the texture image filename.
+			//     Variable submesh.OurTexture is type std::wstring.
+			//     Expression submesh.OurTexture.c_str() returns a pointer, type const wchar_t*, to the start of a null-terminated string in variable submesh.OurTexture containing a texture image filename, as is expected by the CreateWICTextureFromFile function. This pointer remains valid until the string stored in variable submesh.OurTexture is modified or destroyed.
 			CreateWICTextureFromFile(dev.Get(),				// A pointer to the device interface.
-				textureImageFilename,						// The filename of the texture image file.
-				NULL,										// NULL, as in most use cases for rendering you only need the shader resource view interface (the parameter below).
-															// Otherwise, you would specify &pTexture:
-															// &pTexture	 is the address of a pointer, pTexture,		to the resource				interface for the resource	  created, in this case a texture image.
-				submesh.pTextureView.GetAddressOf());		// &pTextureView is the address of a pointer, pTextureView, to the shader resource view interface for the subresource created, in this case a texture image.
+				submesh.OurTexture.c_str(),					// The texture image filename as the expected const wchar_t*.
+				NULL,										// Passing NULL means the underlying resource pointer is not returned separately. In most use cases for rendering you only need the shader resource view interface (the parameter below).
+															// Otherwise, you would specify pTexture.GetAddressOf():
+															// pTexture.GetAddressOf()	   is the address of the raw interface pointer, pTexture,	  to the resource			  interface describing the loaded texture. GetAddressOf() supplies the output interface** expected by the function, for the corresponding ComPtr.
+				pTextureView.GetAddressOf());				// pTextureView.GetAddressOf() is the address of the raw interface pointer, pTextureView, to the shader resource view interface describing the loaded texture. GetAddressOf() supplies the output interface** expected by the function, for the corresponding ComPtr.
 
-			// End: 4. Create the next pointer to the shader resource view interface for a texture image (variable pTextureView) and assign values to the texture image from an image file.
+			// End: 4. Create a texture resource and its shader resource view interface from a texture image file and store the shader resource view interface in variable pTextureView.
 		}
 	}
 
@@ -1634,7 +1637,7 @@ static int RenderFrame(void)
 			//   Bind an array of shader resources to the pixel shader stage of the graphics pipeline.
 			devcon->PSSetShaderResources(0,					// Index into the device's zero-based array (in this case an array of one) to begin setting shader resources to.
 				1,											// Number of shader resources to set.
-				submesh.pTextureView.GetAddressOf());		// &pTextureView is the address of a pointer, pTextureView, to the array of (in this case an array of one) shader resource view interfaces for the subresources created, in this case a texture image.
+				pTextureView.GetAddressOf());				// &pTextureView is the address of a pointer, pTextureView, to the array of (in this case an array of one) shader resource view interfaces for the subresources created, in this case a texture image.
 
 			// End: 5. Specify the next pointer to the vertex buffer interface (variable pVBuffer), the next pointer to the index buffer interface (variable pIBuffer), the primitive type, and the next pointer to the shader resource view interface for a texture image (variable pTextureView), to the graphics pipeline.
 

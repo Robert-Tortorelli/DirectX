@@ -28,9 +28,10 @@
     <None Include="Wavefront .obj file repository\Text.Gemini-Valley and Mountain Scene (normalized).obj" />
     <None Include="Wavefront .obj file repository\Text.Gemini-Valley and Mountain Scene.obj" />
     <None Include="Wavefront .obj file repository\Text.obj" />
+    <None Include="Wavefront .obj file repository\Text.Blender-Cube (w bounds error).obj" />
   </ItemGroup>
   <ItemGroup>
-    <Image Include="Wood.png">
+    <Image Include="Texture.default.png">
       <Filter>Resource Files</Filter>
     </Image>
     <Image Include="150-IMG-20251030-WA0001.png">
@@ -46,10 +47,9 @@
     <Text Include="Wavefront .obj file repository\#read-only set on all files.txt" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="objRenderer.cpp" />
     <ClCompile Include="objFileProcessor.cpp" />
-  </ItemGroup>
-  <ItemGroup>
-    <Object Include="Text.Blender-Cube.obj" />
+    <ClCompile Include="objRenderer.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
 </Project>

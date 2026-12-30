@@ -40,7 +40,6 @@ if statement EQ "usemtl"
 // The C++ statements derived from the following pseudocode are in the section of code with assignments to OurObjects, i.e., after objFileProcessor.cpp:245 '} else if (type == "f")' (See line 250's "*TEST*").
 
 // Assign the texture image filename for the current submesh.
-// In the following statement .OurSubMeshes[OurSubMeshesi].OurTexture replaces .OurSubMeshes[OurSubMeshesi].pTextureView
-// pTextureView and other DirectX variables like pVBuffer are not in the submesh struct or the object struct. Instead, .OurTexture should be an element in the submesh struct.
-// .OurTexture should populate a standalone pTextureView.
+// pTextureView and other DirectX variables like pVBuffer are not in the submesh struct or the object struct. Instead, .OurTexture is an element in the submesh struct.
+// .OurTexture populates a standalone pTextureView.
 OurObjects[OurObjectsi].OurSubMeshes[OurSubMeshesi].OurTexture = newmtl[usemtl[OurSubMeshesi]] // Assign the texture image filename associated with the material description name to the current submesh.

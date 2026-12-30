@@ -45,7 +45,7 @@ struct VERTEX {												// Vertex attributes.
 //
 // SUBMESH 'named structure' data type.
 // The set of attributes of one submesh.
-// One submesh within one object uses one material, e.g., the same texture image.
+//   There is always at least one submesh in each object, even if there are no use material statements that explicitly indicate the submesh and associated material, e.g., a texture image file.
 //
 // OBJECT 'named structure' data type.
 // The set of attributes of one object.
@@ -87,10 +87,9 @@ struct VERTEX {												// Vertex attributes.
 // It is used to add a basic level of illumination to a scene and can be used to simulate global illumination effects.
 struct SUBMESH {
 	// CPU-side data.
-	std::string OurMaterialName;							// The name of the material description used by the submesh, in this case the name of a texture material description. It is optional, and not used in rendering but for informational purposes only.
-	Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> pTextureView; // *TEST* .OurSubMeshes[OurSubMeshesi].OurTexture replaces .OurSubMeshes[OurSubMeshesi].pTextureView.	// Smart pointer to a shader resource view interface. A shader resource view interface specifies the subresource a shader can access during rendering. In this case the texture image.
+	std::wstring OurTexture = L"Texture.default.png";		// The filename of the texture image file used by the submesh, initialized to a default value.
 	// OurIndices:	 Holds the data used to initialize the GPU-side index buffer via pIBuffer, the pointer to the index buffer interface.
-	std::vector<DWORD> OurIndices;							// The dynamic array of DWORD indices, where each array element points to a unique vertex attribute set in an OurVertices array element. Multiple array elements will point to the same OurVertices array element.
+	std::vector<DWORD> OurIndices;							// The dynamic array of DWORD indices, where each array element stores an index to a unique vertex attribute set in an OurVertices array element. Multiple array elements will point to the same OurVertices array element when triangles share vertices.
 	int IndicesTotal = 0;									// The total number of array elements in array variable OurIndices (OurIndices.size()), e.g., 36 array elements specify a cube. Manually initialized as type int does not have a default constructor.
 
 	// GPU-side data.
