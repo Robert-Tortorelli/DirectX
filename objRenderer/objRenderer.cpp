@@ -104,8 +104,6 @@ ComPtr<ID3D11InputLayout> pLayout;							// Smart pointer to the input-layout in
 ComPtr<ID3D11VertexShader> pVS;								// Smart pointer to the vertex shader interface.		A vertex shader interface manages an executable program (a vertex shader) that controls the vertex shader stage of the graphics pipeline.
 ComPtr<ID3D11PixelShader> pPS;								// Smart pointer to the pixel shader interface.			A pixel  shader interface manages an executable program (a pixel shader)  that controls the pixel shader stage of the graphics pipeline.
 
-ComPtr<ID3D11ShaderResourceView> pTextureView;				// Smart pointer to a shader resource view interface.	A shader resource view interface specifies the subresource a shader can access during rendering. In this case the texture image.
-
 // DirectX Interface Declarations: Direct2D
 ComPtr<ID2D1Factory> pD2DFactory;							// Smart pointer to a factory interface.				The ID2D1Factory interface is the starting point for using Direct2D; it's what you use to create other Direct2D resources that you can use to draw or describe shapes.
 ComPtr<IDXGISurface> pDxgiSurface;							// Smart pointer to a surface interface.				The IDXGISurface interface implements methods for image-data objects. An image-data object is a 2D section of memory, commonly called a surface.
@@ -1248,7 +1246,7 @@ static int InitGraphics(void)
 				NULL,										// Passing NULL means the underlying resource pointer is not returned separately. In most use cases for rendering you only need the shader resource view interface (the parameter below).
 															// Otherwise, you would specify pTexture.GetAddressOf():
 															// pTexture.GetAddressOf()	   is the address of the raw interface pointer, pTexture,	  to the resource			  interface describing the loaded texture. GetAddressOf() supplies the output interface** expected by the function, for the corresponding ComPtr.
-				pTextureView.GetAddressOf());				// pTextureView.GetAddressOf() is the address of the raw interface pointer, pTextureView, to the shader resource view interface describing the loaded texture. GetAddressOf() supplies the output interface** expected by the function, for the corresponding ComPtr.
+				submesh.pTextureView.GetAddressOf());		// pTextureView.GetAddressOf() is the address of the raw interface pointer, pTextureView, to the shader resource view interface describing the loaded texture. GetAddressOf() supplies the output interface** expected by the function, for the corresponding ComPtr.
 
 			// End: 4. Create a texture resource and its shader resource view interface from a texture image file and store the shader resource view interface in variable pTextureView.
 		}
@@ -1637,7 +1635,7 @@ static int RenderFrame(void)
 			//   Bind an array of shader resources to the pixel shader stage of the graphics pipeline.
 			devcon->PSSetShaderResources(0,					// Index into the device's zero-based array (in this case an array of one) to begin setting shader resources to.
 				1,											// Number of shader resources to set.
-				pTextureView.GetAddressOf());				// &pTextureView is the address of a pointer, pTextureView, to the array of (in this case an array of one) shader resource view interfaces for the subresources created, in this case a texture image.
+				submesh.pTextureView.GetAddressOf());		// &pTextureView is the address of a pointer, pTextureView, to the array of (in this case an array of one) shader resource view interfaces for the subresources created, in this case a texture image.
 
 			// End: 5. Specify the next pointer to the vertex buffer interface (variable pVBuffer), the next pointer to the index buffer interface (variable pIBuffer), the primitive type, and the next pointer to the shader resource view interface for a texture image (variable pTextureView), to the graphics pipeline.
 

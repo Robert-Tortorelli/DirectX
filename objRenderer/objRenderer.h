@@ -88,6 +88,7 @@ struct VERTEX {												// Vertex attributes.
 struct SUBMESH {
 	// CPU-side data.
 	std::wstring OurTexture = L"Texture.default.png";		// The filename of the texture image file used by the submesh, initialized to a default value.
+	Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> pTextureView; // Smart pointer to a shader resource view interface. A shader resource view interface specifies the subresource a shader can access during rendering. In this case a texture image.
 	// OurIndices:	 Holds the data used to initialize the GPU-side index buffer via pIBuffer, the pointer to the index buffer interface.
 	std::vector<DWORD> OurIndices;							// The dynamic array of DWORD indices, where each array element stores an index to a unique vertex attribute set in an OurVertices array element. Multiple array elements will point to the same OurVertices array element when triangles share vertices.
 	int IndicesTotal = 0;									// The total number of array elements in array variable OurIndices (OurIndices.size()), e.g., 36 array elements specify a cube. Manually initialized as type int does not have a default constructor.
